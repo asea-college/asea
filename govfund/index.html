@@ -14,7 +14,7 @@
       <div class="aside-foot">
         아세아항공직업전문학교<br />Asia/Seoul · 매일 08:00 예약<br /><span
           id="connection"
-          >로그인이 필요합니다</span
+          >공개 조회 · 로그인 없이 열람</span
         >
       </div>
     </aside>
@@ -24,10 +24,11 @@
           <small>ASEA WORKSPACE / 정부사업</small>
           <h1 id="heading">일일 보고서</h1>
         </div>
+        <button id="show-login" class="secondary">관리자 로그인</button>
         <button id="logout" hidden>로그아웃</button>
       </header>
       <p id="message" role="status" aria-live="polite"></p>
-      <section id="login" class="card">
+      <section id="login" class="card" hidden>
         <h2>업무 계정 로그인</h2>
         <p>
           기존 Supabase 계정을 사용합니다. 정부사업 관리자에게 접근 권한을
@@ -63,6 +64,6 @@
         <footer><button id="save-button">저장</button></footer>
       </form>
     </dialog>
-    <script type="module" src="app.js"></script>
+    <script type="module" src="app.js?v=public-1"></script>
   </body>
 </html>

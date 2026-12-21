@@ -2,6 +2,12 @@
 
 실제 저장소: https://github.com/asea-college/asea · 경로: `govfund/` · 예정 주소: https://asea-college.github.io/asea/govfund/
 
+## 로그인 없는 전체 자료 조회
+
+소유자의 요청에 따라 모든 방문자가 로그인 없이 기관 프로필, 자격, 증빙 파일, 출처·URL·키워드, 공고, 판정·준비 상태, 보고서·이력을 조회할 수 있습니다. 읽기 공개 범위에는 이후 등록하는 업무 자료와 증빙도 포함됩니다. 계정 테이블과 계정 권한 변경 이력은 공개하지 않습니다. 익명 사용자는 등록·수정·삭제할 수 없습니다. 관리 기능은 별도 인증과 관리자 권한을 사용합니다. `bangdw` 계정이나 새 비밀번호는 만들지 않았습니다.
+
+신규 설치 시 `schema.sql` 다음 `public-read.sql`을 적용합니다. 운영 DB에는 두 구조가 적용되었습니다. 비로그인 초기 진입과 로그아웃은 모두 공개 조회로 연결됩니다.
+
 기존 GitHub Pages + Supabase `asea-workspace` 인증을 재사용합니다. 다른 업무 테이블·서비스워커·루트 리디렉션을 변경하지 않습니다. `gf_` 접두사는 명세의 16개 데이터 모델을 구분합니다. 모델별 상세 필드는 `data` JSONB에 저장하며 관계·역할·상태·시각·URL 중복은 SQL 제약으로 관리합니다.
 
 ## 구현 범위
@@ -16,9 +22,9 @@
 - 0건·부분 실패를 포함한 날짜별 영구 보고서, 프로필·증빙·판정 스냅샷, CSV(수식 방어)/브라우저 PDF 인쇄
 - 수집 결과·이력·보고서를 단일 DB 트랜잭션으로 저장, 실행 키별 중복 보고 방지, GitHub 원격 예약 및 시험 조회 디스패치
 
-## 운영 연결 순서 (아직 적용하지 않은 항목)
+## 운영 연결 순서
 
-1. `schema.sql`을 기존 프로젝트에 **한 번만** 적용합니다. 신규 모듈이므로 기존 자료를 바꾸지 않습니다. `gf_users`에 실제 관리자 계정 UUID를 등록합니다. SQL 예: `insert into public.gf_users(id,role) values ('실제 auth.users UUID','admin');`. reviewer는 판정/준비 상태 변경, reader는 보고서 조회용입니다. 회원 역할 변경은 운영자가 SQL로 수행합니다.
+1. 신규 설치에만 `schema.sql`, `public-read.sql`을 차례로 적용합니다. 현재 운영 프로젝트에는 이미 적용했습니다. 신규 모듈이므로 기존 자료를 바꾸지 않습니다. `gf_users`에 실제 관리자 계정 UUID를 등록합니다. SQL 예: `insert into public.gf_users(id,role) values ('실제 auth.users UUID','admin');`. reviewer는 판정/준비 상태 변경, reader는 보고서 조회용입니다. 회원 역할 변경은 운영자가 SQL로 수행합니다.
 2. GitHub Actions secrets에 `GOVFUND_SUPABASE_URL`, `GOVFUND_SUPABASE_SERVICE_ROLE_KEY`를 설정합니다. 서비스 키는 파일·PR·브라우저·로그에 넣지 않습니다. 이 저장소는 public이므로 워크플로와 의존 변경에 대한 보호·리뷰가 필요합니다.
 3. `dispatch.ts`를 `govfund-dispatch` Edge Function으로 배포합니다(JWT 검증 사용). 함수 비밀 저장소에 이 저장소의 Actions write 권한만 있는 fine-grained token을 `GOVFUND_GITHUB_TOKEN`으로 설정합니다. 기존 서비스 키 서버 환경을 사용합니다.
 4. PR을 main에 반영하면 기존 Pages가 `/asea/govfund/`를 배포합니다. 관리자 로그인 → URL·키워드 등록 → 시험 조회 → 실행 로그와 보고서 생성 확인 순서로 검증합니다. 시험 조회는 GitHub 원격 작업이라 대기 시간이 발생할 수 있습니다.
@@ -44,6 +50,6 @@ ChatGPT 예약 작업 제안: Asia/Seoul 매일 08:20. 작업 지침은 `CHATGPT
 `python -m unittest discover -s govfund/tests -v` · `node --check govfund/app.js` · `npx playwright test -c govfund/tests/playwright.config.cjs`.
 
 개발 검증: 수집/경계/SSRF 단위 테스트 22개, API 모의 연결을 사용하는 브라우저 테스트 3개, 기존 DB에서 BEGIN/ROLLBACK으로 SQL/RLS/원자 저장/중복 실행/스냅샷 검증 통과. 운영 자격정보와 실제 원격 시험 조회는 별도 검증 대상입니다.
-SQL/RLS 및 원자 저장 통합 검증은 `tests/db-check.sql`을 **BEGIN/ROLLBACK 안에서** 실행합니다. 프로덕션 운영 전에 신규 사용자/독자/검토자/관리자 실제 세션 및 Storage 업로드·다운로드를 검증하세요.
+SQL/RLS 및 원자 저장 통합 검증은 `tests/db-check.sql`을 **BEGIN/ROLLBACK 안에서** 실행합니다. 프로덕션 운영 전에 신규 사용자/독자/검토자/관리자 실제 세션 및 Storage 업로드·다운로드를 검증하세요. 익명 사용자의 자료 조회 허용·쓰기 거부·계정 데이터 비공개는 tests/public-read-check.sql로 검증했습니다.
 
 일정은 timezone 포함 ISO 8601만 사용합니다. 원문에 날짜만 있으면 마감 시각을 만들지 않습니다. 제목+기관 일치는 연도/차수까지 동일할 때만 안전하므로 번호 없는 공고 중복은 운영 검토가 필요합니다. 법적 적합성은 자동 확정하지 않습니다. HTML 정책별 수집기, 원본 자동 보관, JSON API, 추가 알림 채널은 후속 확장 지점입니다.
