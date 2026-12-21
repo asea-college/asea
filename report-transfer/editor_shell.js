@@ -163,20 +163,8 @@
   );
   const colorHistory = node("span", "recent-color-strip");
   row1.lastChild.append(colorHistory);
-  const pairHistory = node("span", "color-pair-strip"),
-    pairSave = node("button");
-  pairSave.className = "pair-save";
-  pairSave.append(icon("plus"));
-  pairSave.title = "선택 글자의 글자색·배경색 조합 저장";
-  pairSave.setAttribute("aria-label", pairSave.title);
-  pairSave.onmousedown = (e) => e.preventDefault();
-  pairSave.onclick = () =>
-    document.dispatchEvent(
-      new CustomEvent("editor-shell-command", {
-        detail: { type: "saveColorPair" },
-      }),
-    );
-  row1.lastChild.append(pairHistory, pairSave);
+  const pairHistory = node("span", "color-pair-strip");
+  row1.lastChild.append(pairHistory);
   document.addEventListener("editor-color-pairs", (e) => {
     pairHistory.replaceChildren();
     for (const pair of e.detail.slice(0, 6)) {
