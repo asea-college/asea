@@ -1,0 +1,46 @@
+name: Govfund daily collection
+on:
+  schedule:
+    # 23:00 UTC = next day 08:00 Asia/Seoul. GitHub may delay scheduled jobs.
+    - cron: "0 23 * * *"
+  workflow_dispatch:
+    inputs:
+      queue_only:
+        description: Process queued source tests only
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: govfund-collector
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Collect and commit immutable report
+        env:
+          SUPABASE_URL: ${{ secrets.GOVFUND_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.GOVFUND_SUPABASE_SERVICE_ROLE_KEY }}
+          GOVFUND_ALLOWED_DOMAINS: www.bizinfo.go.kr,bizinfo.go.kr,www.moel.go.kr,mss.go.kr,www.mss.go.kr
+          QUEUE_ONLY: ${{ inputs.queue_only }}
+        shell: bash
+        run: |
+          if [ "$QUEUE_ONLY" = "true" ]; then
+            for attempt in 1 2 3; do
+              python govfund/collector.py --queue-only && exit 0
+              sleep 5
+            done
+            exit 1
+          else
+            for attempt in 1 2 3; do
+              python govfund/collector.py && exit 0
+              sleep 5
+            done
+            exit 1
+          fi
