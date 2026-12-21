@@ -1,6 +1,6 @@
 /* Atomic application releases. Never cache document API responses. */
 const PREFIX='asea-report-transfer-assets-', ROOT=new URL('./',self.location.href);
-const current=PREFIX+'aa2b314bfcf738c7';
+const current=PREFIX+'11c925d47f8532ef';
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const response=await fetch(new URL('release.json',ROOT),{cache:'no-store'}),release=await response.json();
   if(current!==PREFIX+release.release)throw Error('Release changed; retry update');
