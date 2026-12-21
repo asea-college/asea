@@ -23,6 +23,7 @@ test('table edge resize, proportions and undo',async({page})=>{
   const grip=page.locator('#editor .table-width-grip').first(),box=await grip.boundingBox();
   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x-80,box.y+box.height/2);await page.mouse.up();
   expect(await page.locator('#editor table').first().evaluate(t=>parseFloat(t.style.width))).toBeLessThan(initial);
+  expect(await page.locator('#editor table').first().evaluate(t=>getComputedStyle(t).marginLeft)).toBe('0px');
   await page.locator('#undo').click();
   expect(await page.locator('#editor table').first().evaluate(t=>parseFloat(t.style.width))).toBe(initial);
 });

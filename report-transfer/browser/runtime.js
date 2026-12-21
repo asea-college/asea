@@ -127,8 +127,9 @@
     const frame=document.createElement('iframe');
     frame.setAttribute('aria-label','PDF 인쇄 미리보기');frame.style.cssText='position:fixed;width:1px;height:1px;left:-10000px';
     document.body.append(frame);
-    frame.srcdoc='<!doctype html><meta charset="utf-8"><style>@page{size:'+page.width+'mm '+page.height+'mm;margin:'+page.top+'mm '+page.right+'mm '+page.bottom+'mm '+page.left+'mm}body{margin:0}table{border-collapse:collapse}tr{break-inside:avoid}</style>'+doc.body.innerHTML;
+    frame.srcdoc='<!doctype html><meta charset="utf-8"><style>@font-face{font-family:Pretendard;src:url("'+new URL('Pretendard-Regular.ttf',root).href+'");font-weight:400}@page{size:'+page.width+'mm '+page.height+'mm;margin:'+page.top+'mm '+page.right+'mm '+page.bottom+'mm '+page.left+'mm}body{margin:0}table{border-collapse:collapse}tr{break-inside:avoid}</style>'+doc.body.innerHTML;
     await new Promise(resolve=>frame.onload=resolve);
+    frame.contentDocument.title=String(data.title||'문서');
     await frame.contentDocument.fonts.ready;
     frame.contentWindow.focus();frame.contentWindow.print();
     setTimeout(()=>frame.remove(),120000);

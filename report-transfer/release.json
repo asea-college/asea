@@ -1,5 +1,5 @@
 {
-  "release": "787b054755fa7dad",
+  "release": "b16826ce9289988f",
   "editorBuild": "v292",
   "files": {
     "app-icon.svg": "71594e363396c10540899b1219cdf6318f49374e0bca779389d026a14f047b1f",
@@ -8,7 +8,7 @@
     "browser/PRETENDARD-LICENSE.txt": "82e9c8a4b203261f10ddba1296422d64914ff3d4b7bd8a12896d03f0f088d70a",
     "browser/python/document_formats.py": "5abc1b6b68a6250b8122ee97c802864aa028d27f6e718647f2364ecf7982c347",
     "browser/python/web_formats.py": "ace0e093b810da5ed929c67317441784d307086b982f022f54bce5c810dab532",
-    "browser/runtime.js": "6b8f2a0fcc991cd1e376398d24dd7823e2b12377deb5692992b94667275846da",
+    "browser/runtime.js": "8e4c81c59dcf18da764f0e39708edf275e4a7655e8b803f8035d6a6ca67b9b8a",
     "browser/service-worker.js": "3015561309df9f7fad895c8ae44b783f79b4367a7bbaba8c4b31ff6e31f54c37",
     "browser/vendor/python_docx-1.2.0-py3-none-any.whl": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
     "browser/vendor/python_hwpx-6.12.0-py3-none-any.whl": "948d3701d6688cd442e0224772535cc890e41658d144c569af1d3509e628d157",
@@ -28,7 +28,7 @@
     "experience.js": "462310d8516e71f1d5658f5d0de48b7092f40f1ab9cfffbba8ea1d97c07502dc",
     "font_picker.js": "f13b36b783f33be3e6575365094dc0a6ebc2c74c767930dcfce23819d8e9a0e0",
     "formatting_marks.js": "8608b6ed79a8ee2668d5067ae362e647dc108fc9001b3f742f1ec1a99393ed5e",
-    "index.html": "20077d161eadd3e89227053179ba1062aebb81e0a67653086592b096a5047744",
+    "index.html": "9337e717f23cddb1ec891af82241b2506ba9ff876b911f3ed88efaa6b679f915",
     "manifest.webmanifest": "75514a8cd5229cf10fd6f5deab332a74e6267e84acbecf030a9e57283fc98faf",
     "memo_board.js": "b18d0f05356e4fcdefe9d5df49db125ad38d2dae006673cd51b4d765cdb512b1",
     "office_clipboard.js": "63a1e79b69e0e7622a44cd7bbb61d7377fda8394af2875561a709f6689f032a5",
