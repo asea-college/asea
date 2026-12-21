@@ -1,0 +1,24 @@
+name: Govfund checks
+on:
+  pull_request:
+    paths: ["govfund/**", ".github/workflows/govfund*"]
+  push:
+    paths: ["govfund/**", ".github/workflows/govfund*"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m unittest discover -s govfund/tests -v
+      - run: node --check govfund/app.js
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test -c govfund/tests/playwright.config.cjs
