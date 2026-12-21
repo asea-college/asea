@@ -1,0 +1,29 @@
+name: Report Transfer
+on:
+  push:
+    paths: ['report-transfer/**', 'scripts/**', 'package*.json', '.github/workflows/report-transfer.yml']
+  pull_request:
+    paths: ['report-transfer/**', 'scripts/**', 'package*.json', '.github/workflows/report-transfer.yml']
+permissions:
+  contents: read
+jobs:
+  shared-editor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: python scripts/check-report-transfer.py
+      - run: npm run test:report-transfer
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-transfer-tests
+          path: test-results/

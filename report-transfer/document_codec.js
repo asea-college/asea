@@ -47,41 +47,9 @@
     literal: kind !== "table",
     ...(rows ? { rows } : {}),
   });
-  // Hierarchy indentation is stored in text as U+0020, never layout offsets.
-  function spaceHierarchy(b, hierarchy) {
-    if (!b.literal || b.kind === "table" || b.kind === "image") return;
-    if(b.hierarchySpacingNormalized){const m=String(b.text||"").match(/^[ \u00a0]*(\d+[.)]|[가-하][.)]|[•●▪]|-)[ \u00a0]+/);if(m){const family=m[1].replace(/\d+/g,"n").replace(/[가-하]/g,"ko"),level=Math.min(5,(String(b.text).match(/^[ \u00a0]*/)[0].length/2)|0);hierarchy.splice(level);hierarchy[level]=family;}return;}
-    const official = /(?:^|\n)[ \u00a0]*[가-하][.)]\s/.test(b.text || "");
-    const edits = [];
-    const source = String(b.text || "");
-    const re = /^([ \u00a0]*)(\d+\.|[가-하]\.|\d+\)|[가-하]\)|[•●▪]|-)([ \u00a0]+)(?=\S)/gm;
-    let m;
-    while ((m = re.exec(source))) {
-      const mark = m[2];
-      const family=mark.replace(/\d+/g,"n").replace(/[가-하]/g,"ko");
-      let level=hierarchy.indexOf(family);
-      if(/^\d+\.$/.test(mark))level=0;
-      else if(level<0)level=hierarchy.length;
-      level=Math.min(5,level);hierarchy.splice(level);hierarchy.push(family);
-      edits.push({at:m.index, old:m[1].length, value:" ".repeat(level * 2)});
-    }
-    for (const e of edits.reverse()) {
-      b.text = b.text.slice(0,e.at) + e.value + b.text.slice(e.at + e.old);
-      const offset = v => v <= e.at ? v : v >= e.at + e.old ? v + e.value.length - e.old : e.at + e.value.length;
-      for (const key of ["marks","links"]) for (const r of b[key] || []) {r.start=offset(r.start);r.end=offset(r.end);}
-      for (const img of b.inlineImages || []) img.offset=offset(img.offset);
-    }
-    if(edits.length) {
-      b.style ||= {}; b.style.indentLeftPt=0; b.style.firstLinePt=0;
-      b.spaceIndent=false; b.spaceIndentWidthPt=0;
-    }
-    b.hierarchySpacingNormalized=true;
-  }
   function normalize(blocks, mode = "report", enforce = false) {
     let previous = -1;
-    const hierarchy=[];
     for (const b of blocks) {
-      spaceHierarchy(b,hierarchy);
       if (b.kind === "image") continue;
       if (b.kind === "table") {
         b.rows = T.normalize(b.rows.map((r) => r.map((v) => String(v ?? ""))));
@@ -106,7 +74,9 @@
     }
     return blocks;
   }
-  function markdown(text) {
+  const listMarker = (line) =>
+    /^([ \t\u00a0\u3000]*)([-+*❑□■•◦○※●▪]|\d{1,3}[.)]|\(\d{1,3}\)|[가나다라마바사아자차카타파하][.)]|\([가나다라마바사아자차카타파하]\))([ \t\u00a0\u3000]+)(?=\S)/.exec(line);
+  function markdown(text, detectLists = false) {
     text = String(text)
       .replace(/&#(?:x0*20|0*32);/gi, " ")
       .replace(/&nbsp;|&#(?:x0*a0|0*160);/gi, "\u00a0");
@@ -163,7 +133,8 @@
         out.push(block("table", "", null, T.parse("", table.join("\n"))));
         continue;
       }
-      if (line.includes("\t")) {
+      const pastedMarker = detectLists && listMarker(line);
+      if (line.includes("\t") && !pastedMarker) {
         flush();
         const table = [line];
         while (i + 1 < lines.length && lines[i + 1].includes("\t"))
@@ -181,6 +152,14 @@
       const m = line.match(
         /^(\s*)(\d+\.|[가-하]\.|\d+\)|[가-하]\)|[•●▪]|[-+*])\s+(.+)$/,
       );
+      if (pastedMarker && !m) {
+        flush();
+        const b = block("paragraph", "");
+        b.text = line;
+        b.pasteList = { leading: pastedMarker[1], end: pastedMarker[0].length };
+        out.push(b);
+        continue;
+      }
       if (m) {
         flush();
         let level;
@@ -204,6 +183,9 @@
         out.push({
           ...block(level === 0 ? "heading" : "item", m[3], level),
           text: line,
+          ...(pastedMarker ? {
+            pasteList: { leading: pastedMarker[1], end: pastedMarker[0].length },
+          } : {}),
         });
         continue;
       }
@@ -283,13 +265,13 @@
     walk(doc.body);
     return out;
   }
-  function parse(html, text, mode = "report") {
+  function parse(html, text, mode = "report", detectLists = false) {
     if (String(html || "").length + String(text || "").length > 4e6)
       throw Error("문서가 너무 큽니다. 나누어 넣어 주세요.");
     let blocks =
       html && /<(?:table|p|h[1-6]|ol|ul|div)\b/i.test(html)
         ? htmlBlocks(html)
-        : markdown(text || "");
+        : markdown(text || "", detectLists);
     if (!blocks.length) throw Error("붙여넣을 내용을 찾지 못했습니다.");
     if (blocks.length > 2000)
       throw Error("한 번에 2,000문단 이내로 넣어 주세요.");
@@ -321,6 +303,40 @@
         ? [n + ".", k + ".", n + ")", k + ")", "•", "-"][l]
         : [n + ".", n + ")", "•", "-", "-", "-"][l];
     });
+  }
+  function academicBaseHTML(html) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    for (const font of doc.querySelectorAll("font")) {
+      const span = doc.createElement("span");
+      span.style.cssText = font.style.cssText;
+      if (font.hasAttribute("face")) span.style.fontFamily = font.getAttribute("face");
+      const parent = font.parentElement;
+      for (const key of ["fontSize", "fontFamily", "color"]) {
+        if (!span.style[key]) span.style[key] = parent.style[key] || parent.closest("td,th")?.style[key] || "";
+      }
+      span.append(...font.childNodes);
+      font.replaceWith(span);
+    }
+    for (const table of doc.querySelectorAll("table")) {
+      const widths = Array.from(table.querySelectorAll(":scope > colgroup > col"), col => parseFloat(col.style.width));
+      for (const row of table.rows) {
+        for (const cell of row.cells) {
+          const start = Number(cell.dataset.cellCol ?? cell.cellIndex);
+          const cols = widths.slice(start, start + cell.colSpan);
+          if (cols.length === cell.colSpan && cols.every(Number.isFinite)) {
+            const width = cols.reduce((a, b) => a + b, 0);
+            cell.style.width = width + "px";
+            cell.setAttribute("width", width);
+          }
+        }
+      }
+    }
+    for (const p of doc.querySelectorAll("p")) {
+      const walker = doc.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      const first = walker.nextNode();
+      if (first) first.data = first.data.replace(/^ +/, spaces => "\u00a0".repeat(spaces.length));
+    }
+    return doc.body.innerHTML;
   }
   function ckeditorHTML(html) {
     const doc = new DOMParser().parseFromString(html, "text/html");
@@ -496,6 +512,7 @@
     }
     return doc.body.innerHTML;
   }
+  function academicHTML(html) { return ckeditorHTML(academicBaseHTML(html)); }
   function validURL(url) {
     try {
       const u = new URL(url);
@@ -583,9 +600,9 @@
       })
       .filter((l) => l.url);
   }
-  function runs(b) {
+  function runs(b, boundaries = []) {
     const text = String(b.text || ""),
-      points = new Set([0, text.length]),
+      points = new Set([0, text.length, ...boundaries]),
       links = (b.links || []).filter((l) => validURL(l.url));
     links.push(
       ...autoLinks(text).filter(
@@ -625,7 +642,19 @@
     }
     return out;
   }
+  function clipboardDash(b) {
+    if (!b.style?.clipboardDash || !(b.style.firstLinePt < 0)) return null;
+    const prefix = /^[ \u00a0]*-([ \t\u00a0]+)(?=\S)/.exec(b.text || "");
+    if (!prefix) return null;
+    const end = prefix[0].length;
+    return { width: -b.style.firstLinePt, end, space: end - prefix[1].length };
+  }
+  const continuesLink = (a, b) =>
+    a?.url && a.url === b?.url && a.newWindow === b.newWindow && a.auto === b.auto;
   function inlineHTML(b) {
+    const dash = clipboardDash(b);
+    const anchors = new Set((b.inlineImages || []).map((image) => image.offset));
+    if (dash) anchors.add(dash.end);
     const images = (at) =>
       (b.inlineImages || [])
         .filter((i) => i.offset === at)
@@ -637,34 +666,37 @@
         )
         .join("");
     return (
-      runs(b)
-        .map((r) => {
+      runs(b, dash ? [dash.end] : [])
+        .map((r, i, parts) => {
           let text = esc(r.text).replace(/\n/g, "<br>"),
             style = styleCSS(r.style);
           if (style) text = '<span style="' + style + '">' + text + "</span>";
           return (
+            (dash && r.start === 0
+              ? '<span style="display:inline-block;box-sizing:border-box;width:' +
+                dash.width + 'pt;white-space:pre;">' : "") +
             images(r.start) +
-            (r.url
-              ? '<a href="' +
-                esc(r.url) +
-                '"' +
+            (r.url && (anchors.has(r.start) || !continuesLink(parts[i - 1], r))
+              ? '<a href="' + esc(r.url) + '"' +
                 (r.auto ? ' data-auto-link="1"' : "") +
-                ' target="_blank" rel="noopener noreferrer"' +
-                ">" +
-                text +
-                "</a>"
-              : text)
+                (r.newWindow ? ' target="_blank" rel="noopener noreferrer"' : "") + ">"
+              : "") + text +
+            (r.url && (anchors.has(r.end) || !continuesLink(r, parts[i + 1])) ? "</a>" : "") +
+            (dash && r.end === dash.end ? "</span>" : "")
           );
         })
         .join("") + images(String(b.text || "").length)
     );
   }
   function inlineRTF(b, colorIndex = () => 0, fonts = fontNames) {
+    const dash = clipboardDash(b);
+    const anchors = new Set((b.inlineImages || []).map((image) => image.offset));
     return (
-      runs(b)
-        .map((r) => {
+      runs(b, dash ? [dash.space, dash.end] : [])
+        .map((r, i, parts) => {
           const s = r.style;
-          let text = T.rtfEscape(r.text),
+          let text = dash && r.start >= dash.space && r.end <= dash.end
+              ? (r.start === dash.space ? "\\tab " : "") : T.rtfEscape(r.text),
             prefix = "";
           for (const [k, tag] of [
             ["bold", "b"],
@@ -691,18 +723,12 @@
               .filter((i) => i.offset === r.start)
               .map((i) => T.imageRTF(i.image))
               .join("") +
-            (r.url
+            (r.url && (anchors.has(r.start) || !continuesLink(parts[i - 1], r))
               ? "{\\field{\\*\\fldinst " +
-                T.rtfEscape(
-                  'HYPERLINK "' +
-                    r.url.replace(/"/g, "%22") +
-                    '"' +
-                    (r.newWindow ? ' \\t "_blank"' : ""),
-                ) +
-                "}{\\fldrslt " +
-                text +
-                "}}"
-              : text)
+                T.rtfEscape('HYPERLINK "' + r.url.replace(/"/g, "%22") + '"' +
+                  (r.newWindow ? ' \\t "_blank"' : "")) + "}{\\fldrslt "
+              : "") + text +
+            (r.url && (anchors.has(r.end) || !continuesLink(r, parts[i + 1])) ? "}}" : "")
           );
         })
         .join("") +
@@ -755,6 +781,12 @@
       pt = Math.max(8, Math.min(18, Number(opts.fontSize) || 10)),
       gap = Math.max(0, Math.min(24, +opts.paragraphGap || 0)),
       line = Math.max(1, Math.min(2, +opts.lineHeight || 1.5));
+    for (const b of copy) {
+      if (b.style?.hangingIndentPt) {
+        b.style.indentLeftPt = (b.style.indentLeftPt || 0) + b.style.hangingIndentPt;
+        b.style.firstLinePt = (b.style.firstLinePt || 0) - b.style.hangingIndentPt;
+      }
+    }
     const extraPalette = colors(copy),
       fontPalette = [
         ...new Set([
@@ -852,7 +884,19 @@
         blockGap = b.style?.paragraphGap ?? gap,
         blockFont = b.style?.fontFamily || opts.fontFamily || "휴먼명조";
       const pre = prefixes[i],
-        spaces = b.literal || b.level === null ? 0 : b.level * 2,
+        spaces =
+          b.literal || b.level === null
+            ? 0
+            : Math.max(
+                0,
+                Math.min(
+                  40,
+                  Number(
+                    opts.steps?.[b.level]?.spaces ??
+                      b.level * (opts.ckeditor ? 2 : 1),
+                  ),
+                ),
+              ),
         bold = b.style?.bold ?? b.kind === "heading";
       const visible = " ".repeat(spaces) + (pre ? pre + " " : "") + b.text;
       html.push(
@@ -870,13 +914,14 @@
           ";margin:" +
           (b.style?.spaceBefore || 0) +
           "pt " +
+          (b.style?.indentRightPt || 0) + "pt " +
+          blockGap + "pt " +
+          (b.style?.indentLeftPt || 0) + "pt;margin-right:" +
           (b.style?.indentRightPt || 0) +
-          "pt " +
-          blockGap +
-          "pt " +
-          ((b.style?.indentLeftPt || 0)+(b.style?.hangingIndentPt || 0)) +
+          "pt;margin-left:" +
+          (b.style?.indentLeftPt || 0) +
           "pt;text-indent:" +
-          ((b.style?.firstLinePt || 0)-(b.style?.hangingIndentPt || 0)) +
+          (b.style?.firstLinePt || 0) +
           "pt;white-space:pre-wrap;line-height:" +
           (b.style?.lineHeightPt ? b.style.lineHeightPt + "pt" : blockLine) +
           ";font-family:" +
@@ -936,11 +981,12 @@
         "\\strike" +
         (b.style?.strike ? 1 : 0) +
         "\\li" +
-        Math.round(((b.style?.indentLeftPt || 0)+(b.style?.hangingIndentPt || 0)) * 20) +
+        Math.round((b.style?.indentLeftPt || 0) * 20) +
         "\\ri" +
         Math.round((b.style?.indentRightPt || 0) * 20) +
         "\\fi" +
-        Math.round(((b.style?.firstLinePt || 0)-(b.style?.hangingIndentPt || 0)) * 20) +
+        Math.round((b.style?.firstLinePt || 0) * 20) +
+        (clipboardDash(b) ? "\\tx" + Math.round((b.style?.indentLeftPt || 0) * 20) : "") +
         "\\sb" +
         Math.round(
           (copy[i - 1]?.kind === "table"
@@ -964,7 +1010,7 @@
     });
     return {
       html:
-        '<div data-document="1" data-document-width="' + (Math.max(240,Math.min(1200,Number(opts.width)||620))) + '" style="max-width:100%;font-family:휴먼명조,HYHumanMyeongJo,serif;color:#000;background:#fff;">' +
+        '<div data-document="1" style="max-width:100%;font-family:휴먼명조,HYHumanMyeongJo,serif;color:#000;background:#fff;">' +
         html.join("") +
         "</div>",
       rtf: rtf + "}",
@@ -978,13 +1024,16 @@
   root.DocumentCodec = {
     parse,
     markdown,
+    listMarker,
     normalize,
     labels,
     convert,
     clean,
+    academicHTML,
     ckeditorHTML,
     inlineHTML,
     inlineRTF,
+    clipboardDash,
     validURL,
     autoLinks,
   };
