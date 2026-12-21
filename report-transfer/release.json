@@ -1,5 +1,5 @@
 {
-  "release": "70ff4d1bfab12b32",
+  "release": "787b054755fa7dad",
   "editorBuild": "v292",
   "files": {
     "app-icon.svg": "71594e363396c10540899b1219cdf6318f49374e0bca779389d026a14f047b1f",
@@ -8,7 +8,7 @@
     "browser/PRETENDARD-LICENSE.txt": "82e9c8a4b203261f10ddba1296422d64914ff3d4b7bd8a12896d03f0f088d70a",
     "browser/python/document_formats.py": "5abc1b6b68a6250b8122ee97c802864aa028d27f6e718647f2364ecf7982c347",
     "browser/python/web_formats.py": "ace0e093b810da5ed929c67317441784d307086b982f022f54bce5c810dab532",
-    "browser/runtime.js": "b361e6130f9ad7bcff2e58aa754274618b13c3d82a460f519505fa54eb26ad96",
+    "browser/runtime.js": "6b8f2a0fcc991cd1e376398d24dd7823e2b12377deb5692992b94667275846da",
     "browser/service-worker.js": "3015561309df9f7fad895c8ae44b783f79b4367a7bbaba8c4b31ff6e31f54c37",
     "browser/vendor/python_docx-1.2.0-py3-none-any.whl": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
     "browser/vendor/python_hwpx-6.12.0-py3-none-any.whl": "948d3701d6688cd442e0224772535cc890e41658d144c569af1d3509e628d157",

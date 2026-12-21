@@ -247,7 +247,7 @@
     registration.update();
   }).catch(()=>{});
   document.addEventListener('DOMContentLoaded',()=>{
-    document.title='문서·표 편집 · 입력안정판 v292 · 웹';
+    document.title += ' · 웹';
     document.addEventListener('editor-runtime-progress',e=>{
       const status=document.querySelector('.conversion-status');if(status)status.textContent=e.detail;
     });

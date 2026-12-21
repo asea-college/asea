@@ -32,6 +32,10 @@ def source_files(source):
 
 def sync(source, check=False):
     changed = []
+    backend=(source/'shared/py/table_editor.py').read_text(encoding='utf-8-sig')
+    build_match=re.search(r"editorBuild=['\"]([^'\"]+)",backend)
+    build=build_match[1] if build_match else 'v292'
+    version=int(re.search(r'\d+',build)[0])
     for relative, path in source_files(source):
         data = path.read_bytes()
         if path.suffix in ('.js', '.css', '.py', '.md'):
@@ -54,7 +58,7 @@ def sync(source, check=False):
             index.write_text(html, encoding='utf-8', newline='\n')
     # Theme is a build default, never a copy of the user's local preferences.
     theme = json.loads((source / 'shared/py/theme_defaults.json').read_text(encoding='utf-8-sig'))
-    theme.update(editorBuild='v292', version=292, fontFamily='Pretendard')
+    theme.update(editorBuild=build, version=version, fontFamily='Pretendard')
     for name, value in {
         'theme.js': 'window.UI289_THEME=' + json.dumps(theme, ensure_ascii=False) + ';if(window.applyUI289Theme)window.applyUI289Theme(window.UI289_THEME);',
         'theme.css': ':root{' + ''.join('--ui-' + k + ':' + ('#' + v.lstrip('#') if isinstance(v,str) and re.fullmatch('[0-9a-fA-F]{6}', v.lstrip('#')) else str(v) + ('pt' if k=='fontSize' else 'px') if isinstance(v,int) else str(v)) + ';' for k,v in theme.items()) + '}',
@@ -79,7 +83,7 @@ def sync(source, check=False):
     files = {p.relative_to(DEST).as_posix(): digest(p.read_bytes()) for p in sorted(DEST.rglob('*'))
              if p.is_file() and p.name not in ('release.json', 'sw.js') and 'tests' not in p.relative_to(DEST).parts}
     release = digest(json.dumps(files, sort_keys=True).encode())[:16]
-    (DEST / 'release.json').write_text(json.dumps({'release': release, 'editorBuild':'v292', 'files':files}, indent=2), encoding='utf-8')
+    (DEST / 'release.json').write_text(json.dumps({'release': release, 'editorBuild':build, 'files':files}, indent=2), encoding='utf-8')
     template=(DEST / 'browser/service-worker.js').read_text(encoding='utf-8')
     (DEST / 'sw.js').write_text(template.replace('__REPORT_TRANSFER_RELEASE__', release),encoding='utf-8',newline='\n')
     if changed:
