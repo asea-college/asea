@@ -1,0 +1,12 @@
+report-transfer/*.js text eol=lf
+report-transfer/*.css text eol=lf
+report-transfer/*.html text eol=lf
+report-transfer/*.svg text eol=lf
+report-transfer/*.webmanifest text eol=lf
+report-transfer/*.md text eol=lf
+report-transfer/*.json text eol=lf
+report-transfer/browser/** text eol=lf
+*.whl binary
+*.ttf binary
+*.py text eol=lf
+report-transfer/tests/** text eol=lf

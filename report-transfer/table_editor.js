@@ -27,14 +27,19 @@
     lastEditorIntent = false,
     baseStyle = {
       fontSize: 10,
-      fontFamily: "휴먼명조",
+      fontFamily: "Pretendard",
       lineHeight: 1.5,
       paragraphGap: 0,
     };
+  const bundledFont = new FontFace("Pretendard", 'url("./Pretendard-Regular.ttf")');
+  document.fonts.add(bundledFont);
+  bundledFont.load().catch(() => {});
+
   const canvas = document.createElement("canvas"),
     ctx = canvas.getContext("2d"),
-    measure = (s, pt, family = baseStyle.fontFamily) => {
-      ctx.font = pt + 'pt "' + family + '",serif';
+    measure = (s, pt, family = baseStyle.fontFamily, style = {}) => {
+      ctx.font = (style.italic ? "italic " : "") + (style.bold ? "bold " : "") +
+        pt + 'pt "' + family + '",serif';
       return Math.max(
         ...String(s)
           .split("\n")
@@ -167,11 +172,12 @@
       new CustomEvent("editor-options-restored", { detail: documentOptions }),
     );
     blocks = clone(s.blocks);
-    baseStyle = s.baseStyle || {
+    baseStyle = {
       fontSize: +s.settings?.fontSize || 10,
-      fontFamily: "휴먼명조",
+      fontFamily: "Pretendard",
       lineHeight: +s.settings?.lineHeight || 1.5,
       paragraphGap: +(s.settings?.paragraphGap ?? 0),
+      ...s.baseStyle,
     };
     recentColors = s.recentColors || recentColors;
     colorPairs = s.colorPairs || colorPairs;
@@ -203,37 +209,161 @@
     $("undo").disabled = !undo.length;
     $("redo").disabled = !redo.length;
   }
-  function syncSpaceIndent(b) {
-    if(b.kind==="table" || b.kind==="image")return;
-    b.style ||= {};
-    if(b.spaceIndent){b.style.indentLeftPt=0;b.style.firstLinePt=0;b.spaceIndentWidthPt=0;}
-    if(Number.isFinite(b.manualHangingIndentPt)){b.style.hangingIndentPt=b.manualHangingIndentPt;return;}
-    const prefix=String(b.text||"").match(/^[ \u00a0]*(?:\d+[.)]|[가-하][.)]|[•●▪◦○□■▶▷※-])[ \u00a0]+/)?.[0];
-    b.style.hangingIndentPt=documentOptions.autoHang!==false && prefix
-      ? Math.max(0,measure(prefix,b.style.fontSize||baseStyle.fontSize,b.style.fontFamily||baseStyle.fontFamily)*.75)
-      : 0;
-  }
-  function refreshHangingDOM(){
-    if(documentOptions.autoHang===false)return;
-    for(const b of blocks){
-      if(Number.isFinite(b.manualHangingIndentPt) || !(b.style?.hangingIndentPt>0))continue;
-      const el=editor.querySelector('[data-id="'+CSS.escape(b.id)+'"]'),host=el?.querySelector('.doc-text');
-      if(!host)continue;
-      const prefix=String(b.text||"").match(/^[ \u00a0]*(?:\d+[.)]|[가-하][.)]|[•●▪◦○□■▶▷※-])[ \u00a0]+/)?.[0];
-      if(!prefix)continue;
-      const walker=document.createTreeWalker(host,NodeFilter.SHOW_TEXT);let first=null,last=null,remaining=prefix.length,node;
-      while((node=walker.nextNode())){first ||= node;if(remaining<=node.length){last=node;break;}remaining-=node.length;}
-      if(!first||!last)continue;
-      const range=document.createRange();range.setStart(first,0);range.setEnd(last,remaining);
-      const width=range.getBoundingClientRect().width;
-      if(width>0){b.style.hangingIndentPt=width*.75;el.style.setProperty("--hanging-indent",b.style.hangingIndentPt+"pt");}
+  function layoutZoom(el) {
+    if (el.currentCSSZoom > 0) return el.currentCSSZoom;
+    let zoom = 1;
+    for (let node = el; node; node = node.parentElement) {
+      const value = getComputedStyle(node).zoom;
+      const factor = parseFloat(value) / (value.endsWith("%") ? 100 : 1);
+      if (factor > 0) zoom *= factor;
     }
+    return zoom;
+  }
+  function renderParagraphIndent(el, b) {
+    const left = (b.style?.indentLeftPt || 0) + "pt";
+    el.style.paddingLeft = left;
+    el.style.setProperty("--paragraph-indent", left);
+    el.style.textIndent = (b.style?.firstLinePt || 0) + "pt";
+  }
+  function applyPasteIndent(b, inherited) {
+    const item = b.pasteList;
+    if (!item) return;
+    delete b.pasteList;
+    const style = (b.style ||= {});
+    if (style.firstLinePt !== undefined) return;
+    const leading = item.leading || "";
+    const base = {
+      ...baseStyle, ...inherited, bold: b.kind === "heading", ...style,
+    };
+    const width = (text, offset) => {
+      const st = { ...base };
+      for (const m of b.marks || [])
+        if (m.start <= offset && offset < m.end) Object.assign(st, m.style);
+      const px = measure(text, st.fontSize || 10, st.fontFamily, st);
+      return (px + text.length * (st.letterSpacing || 0)) *
+        ((st.fontScale || 100) / 100) * 0.75;
+    };
+    const marker = b.text.slice(leading.length, item.end);
+    let markerWidth = 0;
+    for (let i = 0; i < Math.min(marker.length, 64); i++)
+      markerWidth += width(marker[i] === "\t" ? " " : marker[i], leading.length + i);
+    const inset = item.depth === undefined
+      ? width(leading.slice(0, 64).replace(/\t/g, "    "), 0)
+      : item.depth * 18;
+    const first = (style.indentLeftPt || 0) + Math.min(144, inset);
+    const hanging = item.continuation ? 0 : Math.min(144, markerWidth);
+    style.indentLeftPt = Math.round((first + hanging +
+      (item.continuation ? 18 : 0)) * 100) / 100;
+    style.firstLinePt ??= -Math.round(hanging * 100) / 100;
+    if (leading) {
+      b.text = b.text.slice(leading.length);
+      shiftTextRanges(b, leading.length, 0);
+      for (const img of b.inlineImages || [])
+        img.offset = Math.max(0, img.offset - leading.length);
+    }
+    if (marker.includes("\t"))
+      b.text = b.text.slice(0, marker.length).replace(/\t/g, " ") +
+        b.text.slice(marker.length);
+  }
+  function prepareHancomClipboard(content, inherited) {
+    const format = (p, inCell = false) => {
+      const marker = D.listMarker(p.text);
+      if (!marker || (!inCell && marker[2] !== "-") ||
+          p.hangingIndentDisabled || p.style?.hangingIndentDisabled) return p;
+      p.style = { ...p.style };
+      const prior = p.style.firstLinePt || 0;
+      if (inCell) p.style.align = "left";
+      if (marker[2] === "-" && !p.hangingIndentManual && !p.style.hangingIndentManual) {
+        p.style.indentLeftPt = Math.max(0, (p.style.indentLeftPt || 0) + prior);
+        delete p.style.firstLinePt;
+      }
+      if (!p.style.firstLinePt) {
+        delete p.style.firstLinePt;
+        p.pasteList ||= { leading: marker[1], end: marker[0].length };
+        applyPasteIndent(p, inherited);
+      }
+      if (marker[2] === "-" && p.style.firstLinePt < 0) {
+        const width = p.hangingIndentManual || p.style.hangingIndentManual
+          ? -p.style.firstLinePt : Math.max(8, -p.style.firstLinePt);
+        p.style = {
+          ...p.style,
+          align: "left",
+          indentLeftPt: (p.style.indentLeftPt || 0) + p.style.firstLinePt + width,
+          firstLinePt: -width,
+          clipboardDash: true,
+        };
+      }
+      return p;
+    };
+    const shift = (ranges, offset) => (ranges || []).map((r) => ({
+      ...r, start: r.start + offset, end: r.end + offset,
+    }));
+    const crop = (ranges, start, end) => shift(
+      (ranges || []).filter((r) => r.end > start && r.start < end)
+        .map((r) => ({ ...r, start: Math.max(r.start, start), end: Math.min(r.end, end) })),
+      -start,
+    );
+    return clone(content).flatMap((b) => {
+      if (b.kind === "image") return b;
+      if (b.kind !== "table") return D.separateHyphenLines(b).map((p) => format(p));
+      const o = (b.tableOptions ||= {});
+      b.rows.forEach((row, r) => row.forEach((text, c) => {
+        if (!text.split(/[\n\u2029]/).some(D.listMarker)) return;
+        const key = r + ":" + c;
+        const records = o.cellParagraphs?.[key] || [];
+        let at = 0;
+        const parts = text.split("\u2029").flatMap((line) => {
+          const start = at, end = at + line.length;
+          at = end + 1;
+          const style = { fontFamily: o.fontFamily, fontSize: o.fontSize, ...o.cellStyles?.[key] };
+          for (const record of records)
+            if (record.start <= start && record.end >= end) Object.assign(style, record.style);
+          return D.separateHyphenLines({
+            id: b.id, text: line, style, marks: crop(o.cellMarks?.[key], start, end),
+            links: crop(o.cellLinks?.[key], start, end),
+          }).map((p) => format(p, true));
+        });
+        at = 0;
+        const marks = [], links = [], paragraphs = [];
+        for (const p of parts) {
+          const { text, style } = p;
+          marks.push(...shift(p.marks, at));
+          links.push(...shift(p.links, at));
+          paragraphs.push({ start: at, end: at + text.length, style });
+          at += text.length + 1;
+        }
+        row[c] = parts.map((p) => p.text).join("\u2029");
+        (o.cellMarks ||= {})[key] = marks;
+        (o.cellLinks ||= {})[key] = links;
+        (o.cellParagraphs ||= {})[key] = paragraphs;
+      }));
+      return b;
+    });
+  }
+  document.addEventListener("editor-hancom-export", ({ detail }) => {
+    detail.blocks = prepareHancomClipboard(detail.blocks, detail.style);
+  });
+  function syncSpaceIndent(b) {
+    if (!b.spaceIndent || b.kind === "table" || b.kind === "image") return;
+    const spaces = (b.text.match(/^[ \u00a0]*/) || [""])[0],
+      st = pointStyle({ id: b.id, start: 0, end: 0 }),
+      width = spaces
+        ? Math.max(
+            0,
+            (((measure(spaces, st.fontSize || 10, st.fontFamily || "Pretendard") +
+              spaces.length * (st.letterSpacing || 0)) *
+              (st.fontScale || 100)) /
+              100) *
+              0.75,
+          )
+        : 0,
+      old = b.spaceIndentWidthPt || 0;
+    b.style ||= {};
+    b.style.indentLeftPt = (b.style.indentLeftPt || 0) + width - old;
+    b.style.firstLinePt = (b.style.firstLinePt || 0) - width + old;
+    b.spaceIndentWidthPt = width;
   }
   function render() {
-    if($("enterBehavior"))$("enterBehavior").value=documentOptions.enterBehavior || "paragraph";
-    if ($("fontFamily")) $("fontFamily").value = baseStyle.fontFamily;
-    if($("autoHang"))$("autoHang").checked=documentOptions.autoHang!==false;
-
     materializeText();
     if (!(baseStyle.lineHeight > 0)) baseStyle.lineHeight = 1;
     for (const b of blocks) {
@@ -336,14 +466,8 @@
         el.style.lineHeight = b.style?.lineHeightPt
           ? b.style.lineHeightPt + "pt"
           : b.style?.lineHeight || o.lineHeight;
-        el.style.setProperty("--hanging-indent",(b.style?.hangingIndentPt || 0)+"pt");
-        el.style.paddingLeft = (b.style?.indentLeftPt || 0) + "pt";
-        el.style.setProperty(
-          "--paragraph-indent",
-          (b.style?.indentLeftPt || 0) + "pt",
-        );
+        renderParagraphIndent(el, b);
         el.style.paddingRight = (b.style?.indentRightPt || 0) + "pt";
-        el.style.textIndent = (b.style?.firstLinePt || 0) + "pt";
         el.style.marginTop = (b.style?.spaceBefore || 0) + "pt";
         el.style.marginBottom =
           (b.style?.paragraphGap ?? o.paragraphGap) + "pt";
@@ -352,7 +476,7 @@
         label.textContent =
           (b.literal || b.level === null
             ? ""
-            : " ".repeat(b.level * 2)) +
+            : " ".repeat(activeSteps?.[b.level]?.spaces ?? b.level)) +
           labels[i];
         label.contentEditable = "false";
         const content = document.createElement("span");
@@ -371,7 +495,6 @@
       editor.append(el, createInsertionSlot(b.id));
     });
     enhanceTables();
-    refreshHangingDOM();
     lastSettings = settings();
     $("report").setAttribute("aria-pressed", String(mode === "report"));
     $("official").setAttribute("aria-pressed", String(mode === "official"));
@@ -399,9 +522,10 @@
     );
     document.dispatchEvent(new Event("editor-content-changed"));
   }
+  let lastSource = null;
   function importDocument(html, text, replace = false) {
     try {
-      const parsed = D.parse(html, text, mode);
+      const parsed = D.parse(html, text, mode, true);
       if (!html) {
         const style = insertionStyle();
         for (const b of parsed) {
@@ -414,9 +538,9 @@
           else b.style = { ...style, ...b.style };
         }
       }
-      insertDocumentBlocks(parsed, replace);
+      const ids = insertDocumentBlocks(parsed, replace);
       $("source").value = text || "";
-      if(!html && !text.includes("\t")) status("일반 텍스트로 가져왔습니다. 원본에 표가 있다면 한글이 표 서식을 브라우저에 전달했는지 확인이 필요합니다.");
+      lastSource = { text: $("source").value, html, ids };
     } catch (e) {
       status(e.message, true);
     }
@@ -493,6 +617,7 @@
           fontSize: inherited.fontSize,
           ...b.style,
         };
+      applyPasteIndent(b, inherited);
       const old = b.id;
       b.id = "in" + Date.now() + Math.random().toString(36).slice(2);
       idMap[old] = b.id;
@@ -530,8 +655,12 @@
               .map((m) => ({ ...m, end: Math.min(at, m.end) }));
           }
           b.text = b.text.slice(0, at);
-          if (tail.text) list.push(tail);
-          if (!b.text && !b.links?.length && !b.marks?.length) {
+          tail.inlineImages = (b.inlineImages || [])
+            .filter((img) => img.offset >= at)
+            .map((img) => ({ ...img, offset: img.offset - at }));
+          b.inlineImages = (b.inlineImages || []).filter((img) => img.offset < at);
+          if (tail.text || tail.inlineImages.length) list.push(tail);
+          if (!b.text && !b.links?.length && !b.marks?.length && !b.inlineImages.length) {
             blocks.splice(index - 1, 1);
             index--;
           }
@@ -556,6 +685,7 @@
         detail: { ids: list.map((b) => b.id), idMap },
       }),
     );
+    return Object.values(idMap);
   }
   editor.addEventListener("mouseup", rememberInsertion);
   editor.addEventListener("keyup", rememberInsertion);
@@ -692,12 +822,10 @@
     );
     document.dispatchEvent(new Event("editor-content-changed"));
   });
-  let sourceClipboard = null;
-  $("source").addEventListener("input", () => { sourceClipboard = null; });
   for (const el of [$("source"), editor])
     el.addEventListener("paste", (e) => {
-      const {html, text} = window.OfficeClipboard ? window.OfficeClipboard.read(e.clipboardData) : {html:e.clipboardData.getData("text/html"),text:e.clipboardData.getData("text/plain")};
-      if(el === $("source")) sourceClipboard = {html,text};
+      const {html, text} = window.OfficeClipboard?.read(e.clipboardData) || {
+        html:e.clipboardData.getData("text/html"), text:e.clipboardData.getData("text/plain")};
       if (
         el === editor &&
         e.target.closest(".doc-text,.table-content") &&
@@ -711,7 +839,29 @@
       e.preventDefault();
       importDocument(html, text);
     });
-  $("convert").onclick = () => importDocument(sourceClipboard?.text === $("source").value ? sourceClipboard.html : "", $("source").value, true);
+  $("source").addEventListener("input", () => { lastSource = null; });
+  $("convert").onclick = () => {
+    const text = $("source").value;
+    const cached = lastSource?.text === text ? lastSource : null;
+    const present = new Set(blocks.map(b => b.id));
+    if (cached && cached.ids.every(id => present.has(id))) {
+      try {
+        const parsed = D.parse(cached.html || "", text, mode, true);
+        const oldIds = new Set(cached.ids);
+        const index = blocks.findIndex(b => oldIds.has(b.id));
+        save();
+        blocks = blocks.filter(b => !oldIds.has(b.id));
+        blocks.splice(index, 0, ...parsed);
+        lastSource = { ...cached, ids: parsed.map(b => b.id) };
+        render();
+        status("원문의 빈 줄과 서식을 본문에 다시 반영했습니다.");
+      } catch (error) {
+        status(error.message, true);
+      }
+      return;
+    }
+    importDocument(cached?.html || "", text);
+  };
   $("clear").onclick = () => {
     save();
     extraRects = [];
@@ -726,32 +876,13 @@
     activeImage = null;
     insertionPoint = null;
     $("source").value = "";
-    sourceClipboard = null;
     render();
   };
-  if($("autoHang"))$("autoHang").addEventListener("change",()=>{
-    save();documentOptions.autoHang=$("autoHang").checked;render();
-    status(documentOptions.autoHang?"자동 내어쓰기：둘째 줄부터 기호 뒤 본문에 맞춤":"자동 내어쓰기 해제");
-  });
   for (const id of ids)
     $(id).addEventListener("change", () => {
       save();
-      if(["lineHeight","paragraphGap","fontSize"].includes(id)) {
-        const value=+$(id).value;
-        baseStyle[id]=value;
-        for(const b of blocks){
-          if(b.kind==="image")continue;
-          if(b.kind==="table"){b.tableOptions ||= {};if(id!=="paragraphGap")b.tableOptions[id]=value;continue;}
-          b.style ||= {};b.style[id]=value;
-          if(id==="lineHeight")delete b.style.lineHeightPt;
-        }
-      }
       render();
     });
-  if($("enterBehavior"))$("enterBehavior").addEventListener("change",()=>{
-    save();documentOptions.enterBehavior=$("enterBehavior").value;render();
-    status(documentOptions.enterBehavior==="tight"?"Enter：새 문단을 바로 다음 줄에 연결":"Enter：문단 간격 적용 · Shift+Enter：같은 문단 줄바꿈");
-  });
   for (const id of ["report", "official"])
     $(id).onclick = () => {
       save();
@@ -820,6 +951,18 @@
       shiftHierarchySpaces(e.shiftKey ? -1 : 1);
     }
   });
+  function academicPayload(content) {
+    const payload = D.convert(content, { ...opts(), ckeditor: true }, measure);
+    payload.html = D.academicHTML(payload.html);
+    return payload;
+  }
+  document.addEventListener("editor-academic-export", e => {
+    e.detail.payload = academicPayload(e.detail.blocks);
+  });
+  function standardClipboardPayload(content) {
+    const options = { ...opts(), hancomParagraphs: true };
+    return D.convert(prepareHancomClipboard(content, baseStyle), options, measure);
+  }
   let copyTarget = "standard";
   $("copyCK").onclick = async () => {
     copyTarget = "ckeditor";
@@ -835,14 +978,7 @@
     $("copy").disabled = true;
     try {
       pull();
-      refreshHangingDOM();
-      const payload = D.convert(
-        blocks,
-        { ...opts(), ckeditor: copyTarget === "ckeditor" },
-        measure,
-      );
-      if (copyTarget === "ckeditor")
-        payload.html = D.ckeditorHTML(payload.html);
+      const payload = copyTarget === "ckeditor" ? academicPayload(blocks) : standardClipboardPayload(blocks);
       const response = await fetch("copy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -852,12 +988,12 @@
       if (!response.ok) throw Error(data.error || "복사하지 못했습니다.");
       status(
         (copyTarget === "ckeditor"
-          ? "CKEditor 전용 복사 완료 · "
+          ? "학사정보 형식 복사 완료 · "
           : "문서 복사 완료 · ") +
           payload.blocks +
           "개 문단/표 · 표 " +
           payload.tables +
-          "개\n한글 또는 Cafe24 일반 본문에서 Ctrl+V 하세요.",
+          (copyTarget === "ckeditor" ? "개\n학사정보 본문에서 Ctrl+V 하세요." : "개\n한글 또는 Cafe24 일반 본문에서 Ctrl+V 하세요."),
       );
     } catch (e) {
       status(e.message, true);
@@ -1044,7 +1180,7 @@
         mode === "official" ? "{ko})" : "-",
         "•",
         "-",
-      ].map((pattern, i) => ({ pattern, spaces: i * 2 }));
+      ].map((pattern, i) => ({ pattern, spaces: i }));
     steps.forEach((s, i) => {
       const label = document.createElement("span");
       label.textContent = i + 1 + "단계";
@@ -1058,8 +1194,7 @@
       spaces.type = "number";
       spaces.min = 0;
       spaces.max = 40;
-      spaces.value = i * 2;
-      spaces.readOnly = true;
+      spaces.value = s.spaces;
       spaces.setAttribute("aria-label", i + 1 + "단계 앞 공백 수");
       const read = document.createElement("button");
       read.textContent = "선택 줄 읽기";
@@ -1075,7 +1210,7 @@
             "예시에서 기호가 있는 줄을 선택해 주세요.";
           return;
         }
-        spaces.value = i * 2;
+        spaces.value = m[1].length;
         pattern.value = m[2]
           .replace(/^\d+/, "{n}")
           .replace(/^[가-하](?=[.)])/, "{ko}");
@@ -1148,7 +1283,7 @@
         end: previous.text.length,
       });
     if (next) return pointStyle({ id: next.id, start: 0, end: 0 });
-    return { ...baseStyle, fontFamily: baseStyle.fontFamily || "휴먼명조" };
+    return { ...baseStyle, fontFamily: baseStyle.fontFamily || "Pretendard" };
   }
   function createInsertionSlot(after) {
     if (
@@ -1285,6 +1420,29 @@
         };
         td.append(handle);
       });
+      // Every visible right edge resizes the entire table, preserving column ratios.
+      for (const row of table.rows) {
+        const td = row.cells[row.cells.length - 1];
+        if (!td) continue;
+        const handle = document.createElement("span");
+        handle.className = "column-grip table-width-grip";
+        handle.contentEditable = "false";
+        handle.title = "좌우로 드래그하여 표 전체 너비 조절";
+        handle.setAttribute("aria-label", "표 전체 너비 조절");
+        handle.onmousedown = (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          save();
+          const m = T.layout(b.rows, { ...opts(), ...b.tableOptions });
+          resize = {
+            kind: "table-width", id: b.id, x: e.clientX,
+            width: m.c.width, widths: m.widths,
+            zoom: layoutZoom(table),
+          };
+        };
+        td.append(handle);
+      }
     }
     for (const img of editor.querySelectorAll("img")) {
       const el = img.closest(".doc-block"),
@@ -1459,6 +1617,26 @@
   });
   document.addEventListener("mousemove", (e) => {
     if (!resize) return;
+    if (resize.kind === "table-width") {
+      const b = blockById(resize.id);
+      if (!b) return;
+      const width = Math.round(Math.max(240, Math.min(1200,
+        resize.width + (e.clientX - resize.x) / resize.zoom)));
+      const o = tableOptions(b);
+      o.width = width;
+      o.widths = resize.widths.map(w => w * width / resize.width);
+      const el = [...editor.children].find(x => x.dataset.id === b.id);
+      const table = el?.querySelector("table");
+      if (table) {
+        table.style.width = width + "px";
+        table.width = width;
+        table.querySelectorAll("col").forEach((col, i) => {
+          col.style.width = o.widths[i] + "px";
+          col.width = o.widths[i];
+        });
+      }
+      return;
+    }
     if (resize.kind === "column") {
       const b = blockById(resize.id),
         widths = [...resize.widths],
@@ -2308,21 +2486,6 @@
     dialog.showModal?.();
     dialog.querySelector("#linkURL").focus();
   }
-  document.addEventListener('editor-font-change', e => {
-    if(window.EditorInput?.composing) return;
-    const font=String(e.detail || '').trim();
-    if(!font || font.length>100 || /[<>;{}]/.test(font)) return;
-    pull();save();baseStyle.fontFamily=font;
-    for(const b of blocks) {
-      if(b.kind==='image') continue;
-      if(b.kind==='table') {
-        b.tableOptions ||= {};b.tableOptions.fontFamily=font;
-        for(const st of Object.values(b.tableOptions.cellStyles || {})) st.fontFamily=font;
-        for(const marks of Object.values(b.tableOptions.cellMarks || {})) for(const m of marks) m.style={...m.style,fontFamily:font};
-      } else {b.style={...b.style,fontFamily:font};for(const m of b.marks || []) m.style={...m.style,fontFamily:font};}
-    }
-    render();status('문서 전체 서체: '+font+' · Ctrl+Z로 취소');
-  });
   // Expose snapshots as DOM events, keeping the editor state private.
   document.addEventListener('editor-style-preset',e=>{
     if(window.EditorInput?.composing)return;
@@ -2333,6 +2496,56 @@
       else if(b.kind!=='image')b.style={...b.style,fontFamily:font,fontSize:b.level!==null&&b.level!==undefined?(p.headingSize||14):(p.bodySize||11),lineHeight:p.lineHeight||1.5};
     }
     render();document.dispatchEvent(new Event('editor-content-changed'));status('문서 전체 서식 적용 · Ctrl+Z로 취소');
+  });
+  editor.addEventListener("click", (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    const link = e.target.closest?.("a[href]");
+    if (!link || link.origin !== "https://calendar.google.com" ||
+        link.pathname !== "/calendar/r/eventedit" ||
+        new URL(link.href).searchParams.get("action") !== "TEMPLATE") return;
+    e.preventDefault();
+    window.open(link.href, "_blank", "noopener,noreferrer");
+  });
+  document.addEventListener("editor-add-calendar-links", ({ detail }) => {
+    if (window.EditorInput?.composing) return;
+    const changes = new Map();
+    let added = 0;
+    for (const { id, key, start, end, url, legacyStart, legacyEnd } of detail.ranges) {
+      const b = blockById(id);
+      if (!b) continue;
+      const slot = id + "|" + (key || "");
+      const links = changes.get(slot)?.links || (key ? b.tableOptions?.cellLinks?.[key] : b.links) || [];
+      const expected = new URL(url);
+      const overlaps = (link) => link.end > start && link.start < end;
+      const replaceCalendarLink = (link) => {
+        const sameAnchor = link.start === start && link.end === end;
+        if (!sameAnchor && (link.start < legacyStart || link.end > legacyEnd)) return false;
+        const href = D.validURL(link.url);
+        if (!href) return false;
+        const prior = new URL(href);
+        return prior.origin === expected.origin && prior.pathname === expected.pathname &&
+          prior.searchParams.get("action") === "TEMPLATE" &&
+          (sameAnchor || prior.searchParams.get("dates") === expected.searchParams.get("dates"));
+      };
+      const kept = links.filter((link) => !replaceCalendarLink(link) ||
+        (link.start === start && link.end === end && link.url === url));
+      const already = kept.some((link) => link.start === start && link.end === end && link.url === url);
+      if (!already && kept.some(overlaps)) continue;
+      if (already && kept.length === links.length) continue;
+      if (!already) {
+        kept.push({ start, end, url, newWindow: true });
+        added++;
+      }
+      changes.set(slot, { b, key, links: kept });
+    }
+    if (!changes.size) return;
+    save();
+    for (const { b, key, links } of changes.values()) {
+      if (key) (tableOptions(b).cellLinks ||= {})[key] = links;
+      else b.links = links;
+    }
+    detail.added = added;
+    render();
   });
   document.addEventListener("editor-document-request", (e) => {
     // During IME composition, expose only the last committed model. Pulling
@@ -2978,7 +3191,7 @@
           ...styles[0],
           mixedSize: new Set(styles.map((s) => s.fontSize || 10)).size > 1,
           mixedFont:
-            new Set(styles.map((s) => s.fontFamily || "휴먼명조")).size > 1,
+            new Set(styles.map((s) => s.fontFamily || "Pretendard")).size > 1,
         },
       }),
     );
@@ -3066,8 +3279,7 @@
     keepTextSelection(points);
   }
 
-  function applyCharacterStyle(style) {
-    const points = selectedTextPoints();
+  function applyCharacterStyle(style, points = selectedTextPoints()) {
     if (!points.length) {
       status(
         "글자를 드래그하여 선택해 주세요. 전체 적용은 Ctrl+A를 사용하세요.",
@@ -3110,6 +3322,95 @@
     render();
     keepTextSelection(points);
   }
+  window.addEventListener("load", () => {
+    const size = $("fontSize");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "글꼴";
+    (size.closest("label") || size).after(button);
+
+    const dialog = document.createElement("dialog");
+    dialog.className = "ui289-dialog";
+    dialog.innerHTML = `
+      <label>글꼴 <input list="documentLocalFonts" placeholder="설치된 글꼴 이름"></label>
+      <datalist id="documentLocalFonts"></datalist>
+      <button type="button" data-action="load">PC 글꼴 불러오기</button>
+      <p role="status"></p>
+      <button type="button" data-action="selection">선택한 글자에 적용</button>
+      <button type="button" data-action="all">문서 전체에 적용</button>
+      <button type="button" data-action="close">닫기</button>`;
+    document.body.append(dialog);
+    const input = dialog.querySelector("input");
+    const list = dialog.querySelector("datalist");
+    const hint = dialog.querySelector("p");
+    const action = (name) => dialog.querySelector('[data-action="' + name + '"]');
+    const validFamily = (name) => /^[\p{L}\p{M}\p{N} ._()+-]{1,120}$/u.test(name) && name.trim() !== "";
+    function setFamilies(families) {
+      list.replaceChildren(...[...new Set(["Pretendard", ...families.filter(validFamily)])]
+        .map(family => new Option(family, family)));
+    }
+    setFamilies([]);
+    let points = [];
+    button.addEventListener("pointerdown", (event) => event.preventDefault());
+    button.onclick = () => {
+      points = selectedTextPoints();
+      input.value = (points.length ? pointStyle(points[0]).fontFamily : baseStyle.fontFamily) || "Pretendard";
+      action("selection").disabled = !points.length;
+      hint.textContent = "";
+      dialog.showModal();
+      input.select();
+    };
+    action("load").onclick = async () => {
+      const load = action("load");
+      load.disabled = true;
+      try {
+        const fonts = await window.queryLocalFonts();
+        const families = [...new Set(fonts.map(font => font.family).filter(validFamily))];
+        families.sort((a, b) => a.localeCompare(b, "ko"));
+        setFamilies(families);
+        hint.textContent = "불러온 글꼴 " + families.length + "개";
+      } catch {
+        hint.textContent = "글꼴 목록을 가져올 수 없습니다. Windows에 설치된 글꼴 이름을 직접 입력해 주세요.";
+      } finally {
+        load.disabled = false;
+      }
+    };
+    function apply(wholeDocument) {
+      const fontFamily = input.value.trim();
+      if (!validFamily(fontFamily)) {
+        hint.textContent = "사용할 글꼴 이름을 입력해 주세요.";
+        return;
+      }
+      dialog.close();
+      if (!wholeDocument) {
+        textSelections = points;
+        applyCharacterStyle({ fontFamily }, points);
+        return;
+      }
+      save();
+      baseStyle.fontFamily = fontFamily;
+      for (const b of blocks) {
+        if (b.kind === "image") continue;
+        const styles = [];
+        if (b.kind === "table") {
+          const table = tableOptions(b);
+          table.fontFamily = fontFamily;
+          styles.push(...Object.values(table.cellStyles || {}));
+          for (const ranges of [...Object.values(table.cellMarks || {}), ...Object.values(table.cellParagraphs || {})])
+            for (const range of ranges) if (range.style) styles.push(range.style);
+        } else {
+          b.style = { ...b.style, fontFamily };
+          for (const mark of b.marks || []) if (mark.style) styles.push(mark.style);
+        }
+        for (const style of styles) delete style.fontFamily;
+      }
+      render();
+      status("문서 글꼴 적용 · " + fontFamily);
+    }
+    action("selection").onclick = () => apply(false);
+    action("all").onclick = () => apply(true);
+    action("close").onclick = () => dialog.close();
+  });
   function applyColor(key, value) {
     applyCharacterStyle({ [key]: value });
     if (/^#[a-f\d]{6}$/i.test(value)) {
@@ -3187,21 +3488,15 @@
             fontSize: Math.max(8, Math.min(36, +$(id).value || 10)),
           });
         else {
-          const normalized=id==="lineHeight"?Math.max(1,Math.min(2,+$(id).value||1.5)):Math.max(0,Math.min(24,+$(id).value||0));
-          save();$(id).value=normalized;baseStyle[id]=normalized;
-          for(const b of blocks){
-            if(b.kind==="image")continue;
-            if(b.kind==="table"){
-              if(id==="lineHeight"){
-                const options=tableOptions(b);options.lineHeight=normalized;
-                for(const st of Object.values(options.cellStyles || {})){st.lineHeight=normalized;delete st.lineHeightPt;}
-              }
-              continue;
-            }
-            b.style ||= {};b.style[id]=normalized;
-            if(id==="lineHeight")delete b.style.lineHeightPt;
-          }
-          render();status((id==="lineHeight"?"줄 간격 ":"문단 간격 ")+normalized+(id==="paragraphGap"?"pt":"")+" · 문서 전체 적용");
+          const list = activeParagraphs();
+          if (!list.length && allDocumentSelected)
+            selected = new Set(blocks.map((b) => b.id));
+          const normalized =
+            id === "lineHeight"
+              ? Math.max(0.5, +$(id).value || 1)
+              : Math.max(0, +$(id).value || 0);
+          $(id).value = normalized;
+          paragraphStyle({ [id]: normalized });
         }
       },
       true,
@@ -3387,7 +3682,7 @@
       const prefix =
         b.level === null
           ? ""
-          : " ".repeat(b.level * 2) +
+          : " ".repeat(activeSteps?.[b.level]?.spaces ?? b.level * 2) +
             labels[i] +
             " ";
       if (prefix) {
@@ -3396,7 +3691,6 @@
         shiftTextRanges(b, 0, prefix.length);
       }
       b.literal = true;
-      b.hierarchySpacingNormalized = true;
     }
   }
   function removeHierarchyText(b) {
@@ -3431,14 +3725,13 @@
     list.forEach((b, i) => {
       removeHierarchyText(b);
       const prefix =
-        " ".repeat(b.level * 2) +
+        " ".repeat(activeSteps?.[b.level]?.spaces ?? b.level * 2) +
         labels[i] +
         " ";
       b.text = prefix + b.text;
       shiftTextRanges(b, 0, prefix.length);
       b.hierarchyPrefix = prefix;
       b.literal = true;
-      b.hierarchySpacingNormalized = true;
     });
   }
 
@@ -4012,7 +4305,7 @@
         spaces: 2,
         group: true,
       },
-      count = 2,
+      count = Math.max(1, Math.min(16, +config.spaces || 2)),
       chosen = selected.size ? [...selected] : anchor ? [anchor] : [];
     if (!chosen.length)
       return status(
@@ -4757,6 +5050,7 @@
             "cellMarks",
             "cellLinks",
             "cellImages",
+            "cellParagraphs",
           ]) {
             const values = {};
             for (let r = rect.r1; r <= rect.r2; r++)
@@ -4800,9 +5094,11 @@
             links: crop(links),
           });
         }
-      const payload = D.convert(copied, opts(), measure);
+      const payload = standardClipboardPayload(copied);
       e.clipboardData.setData("text/html", payload.html);
+      e.clipboardData.setData("text/rtf", payload.rtf);
       e.clipboardData.setData("text/plain", payload.text);
+      e.clipboardData.setData("application/x-ahk-document", JSON.stringify(copied));
       e.preventDefault();
     },
     true,
@@ -5217,7 +5513,7 @@
     }
   }
 
-
+  setInterval(() => fetch("ping", { method: "POST" }).catch(() => {}), 15000);
   // Unified editing controller. Capture once at window level so legacy document
   // listeners cannot execute the same edit twice. Model offsets count UTF-16,
   // while navigation uses grapheme boundaries and measured visual lines.
@@ -5554,10 +5850,6 @@
       typingAt = { ...next };
       editSaved = false;
     }
-    document.addEventListener("editor-insert-break",event=>{
-      if(window.EditorInput?.composing)return;
-      enter(event.detail==="soft");
-    });
     function enter(soft = false) {
       checkpoint();
       const p = removeSelection(),
@@ -5608,9 +5900,6 @@
         .map((i) => ({ ...i, offset: i.offset - at }));
       d.b.inlineImages = (d.b.inlineImages || []).filter((i) => i.offset < at);
       d.b.text = d.text.slice(0, at);
-      d.b.style ||= {};
-      d.b.style.paragraphGap = documentOptions.enterBehavior==="tight" ? 0 : baseStyle.paragraphGap;
-      tail.style.paragraphGap=baseStyle.paragraphGap;
       d.b.gapAfterHidden = true;
       delete tail.hierarchyPrefix;
       blocks.splice(blocks.indexOf(d.b) + 1, 0, tail);
@@ -6255,32 +6544,6 @@
         cancelAnimationFrame(marginRAF);
       }
     });
-    let naturalCellStart=null;
-    window.addEventListener("mousedown",e=>{
-      naturalCellStart=null;
-      if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||!editor.contains(e.target)||e.target.closest(".column-grip,.image-grip"))return;
-      naturalCellStart=cellAt(e.target);
-    },true);
-    window.addEventListener("mousemove",e=>{
-      if(!naturalCellStart)return;
-      const end=cellAt(document.elementFromPoint(e.clientX,e.clientY)||e.target);
-      if(!end||end.id!==naturalCellStart.id||(end.r===naturalCellStart.r&&end.c===naturalCellStart.c&&!cellDragging))return;
-      e.preventDefault();e.stopImmediatePropagation();
-      marginDrag=null;cancelAnimationFrame(marginRAF);
-      cellDragging=true;cellStart=naturalCellStart;
-      cellRect={id:end.id,r1:Math.min(end.r,cellStart.r),r2:Math.max(end.r,cellStart.r),c1:Math.min(end.c,cellStart.c),c2:Math.max(end.c,cellStart.c)};
-      sectionSelection=false;selected=new Set([end.id]);textSelections=[];
-      getSelection()?.removeAllRanges();paintTextSelections();paintCells();selection();
-    },true);
-    window.addEventListener("mouseup",e=>{
-      const end=cellAt(document.elementFromPoint(e.clientX,e.clientY)||e.target);
-      if(naturalCellStart&&end&&end.id===naturalCellStart.id&&(end.r!==naturalCellStart.r||end.c!==naturalCellStart.c)){
-        e.preventDefault();e.stopImmediatePropagation();cellDragging=false;
-        cellRect={id:end.id,r1:Math.min(end.r,naturalCellStart.r),r2:Math.max(end.r,naturalCellStart.r),c1:Math.min(end.c,naturalCellStart.c),c2:Math.max(end.c,naturalCellStart.c)};
-        sectionSelection=false;selected=new Set([end.id]);textSelections=[];getSelection()?.removeAllRanges();paintTextSelections();paintCells();selection();
-      }
-      naturalCellStart=null;
-    },true);
     window.addEventListener(
       "mousedown",
       (e) => {
@@ -6453,11 +6716,7 @@
       "keydown",
       (e) => {
         if(e.key==='Escape'&&document.querySelector('.editor-context-menu,.inline-color-popover')){document.querySelectorAll('.editor-context-menu,.inline-color-popover').forEach(n=>n.remove());stop(e);return;}
-        if(e.key==="Tab" && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !control(e.target) && lastEditorIntent && (editor.contains(e.target)||savedSelection||insertionPoint)){
-          const point=currentSelection()?.f || savedSelection?.f || insertionPoint;
-          if(point && !point.key){e.preventDefault();e.stopImmediatePropagation();}
-        }
-        if ((!inside(e) && !(e.key==="Tab"&&e.shiftKey&&!control(e.target)&&lastEditorIntent)) || e.isComposing || composing) return;
+        if (!inside(e) || e.isComposing || composing) return;
         const key = e.key,
           ctrl = e.ctrlKey || e.metaKey;
         if (ctrl && key === "Enter") {
@@ -6517,28 +6776,49 @@
           enter(e.shiftKey);
           return;
         }
-        if (key === "Tab" && !ctrl && !e.altKey) {
-          const p = currentSelection()?.f || savedSelection?.f || insertionPoint;
-          if(e.shiftKey && p && !p.key){
+        if (key === "Tab" && ctrl && e.shiftKey && !e.altKey) {
+          const caret = currentSelection();
+          const p = caret?.f;
+          if (p?.key && caret.a.id === p.id && caret.a.key === p.key &&
+              caret.a.offset === p.offset && !cellRect && !sectionSelection && !allDocumentSelected) {
+            const d = data(p), h = host(p);
+            if (!d || !h) return;
+            const before = d.text.slice(0, p.offset);
+            const start = before.lastIndexOf("\u2029") + 1;
+            const boundary = d.text.indexOf("\u2029", p.offset);
+            const end = boundary < 0 ? d.text.length : boundary;
+            const range = getSelection().getRangeAt(0);
+            const x = range.getBoundingClientRect().left;
+            const firstRange = document.createRange();
+            firstRange.setStart(...domPoint(h, start));
+            firstRange.collapse(true);
+            const firstRect = firstRange.getBoundingClientRect();
+            if (!firstRect.height) return;
             stop(e);
-            const b=blockById(p.id);
-            if(b && b.kind!=="table" && b.kind!=="image"){
-              const prefix=String(b.text||"").match(/^[ \u00a0]*(?:\d+[.)]|[가-하][.)]|[•●▪◦○□■▶▷※-])[ \u00a0]+/)?.[0] || "";
-              const offset=Math.max(p.offset||0,prefix.length);
-              let width=measure(b.text.slice(0,offset),b.style?.fontSize||baseStyle.fontSize,b.style?.fontFamily||baseStyle.fontFamily);
-              const h=host(p);
-              if(h && offset){
-                const walker=document.createTreeWalker(h,NodeFilter.SHOW_TEXT);
-                let node,first=null,last=null,remaining=offset;
-                while((node=walker.nextNode())){first ||= node;if(remaining<=node.length){last=node;break;}remaining-=node.length;}
-                if(first&&last){const range=document.createRange();range.setStart(first,0);range.setEnd(last,remaining);const rects=range.getClientRects();if(rects.length){const firstLine=[...rects].filter(r=>Math.abs(r.top-rects[0].top)<2);width=Math.max(...firstLine.map(r=>r.right))-Math.min(...firstLine.map(r=>r.left));}}
-              }
-              checkpoint();b.manualHangingIndentPt=Math.max(0,width*.75);
-              b.style ||= {};b.style.hangingIndentPt=b.manualHangingIndentPt;
-              render();select(p);status("줄맞춤 적용 · 둘째 줄부터 지정한 본문 위치에 맞춥니다.");
-            }
+            const computed = getComputedStyle(h);
+            const zoom = layoutZoom(h);
+            const contentInset = (parseFloat(computed.borderLeftWidth) || 0) +
+              (parseFloat(computed.paddingLeft) || 0);
+            const first = Math.max(0,
+              ((firstRect.left - h.getBoundingClientRect().left) / zoom - contentInset) * 0.75,
+            );
+            const hanging = p.offset === start ? 0 : Math.max(0, (x - firstRect.left) / zoom * 0.75);
+            checkpoint();
+            const o = tableOptions(d.b);
+            const records = (o.cellParagraphs ||= {})[p.key] ||= [];
+            records.push({ start, end, style: {
+              align: "left", indentLeftPt: first + hanging, firstLinePt: -hanging,
+              hangingIndentDisabled: !hanging, hangingIndentManual: Boolean(hanging),
+            } });
+            render();
+            select(p);
+            status(hanging ? "셀 문단 내어쓰기를 적용했습니다." : "셀 문단 내어쓰기를 해제했습니다.");
             return;
           }
+        }
+        if (key === "Tab" && !ctrl && !e.altKey) {
+          const caret = currentSelection();
+          const p = caret?.f;
           if (p?.key) {
             stop(e);
             const hs = hosts(),
@@ -6554,6 +6834,36 @@
             }
             if (next) select(descriptor(next));
             return;
+          }
+          if (e.shiftKey && p?.id && !sectionSelection && !allDocumentSelected &&
+              !multiTextSelection && caret.a.id === p.id && caret.a.offset === p.offset) {
+            const h = host(p), b = blockById(p.id);
+            if (b && h?.matches(".doc-text")) {
+              stop(e);
+              const el = h.closest(".doc-block");
+              const prior = b.style || {};
+              const first = (prior.indentLeftPt || 0) + (prior.firstLinePt || 0);
+              const rect = getSelection().getRangeAt(0).getBoundingClientRect();
+              if (!rect.height && p.offset !== 0) return;
+              const current = getComputedStyle(el);
+              const left = ((rect.left - el.getBoundingClientRect().left) / layoutZoom(el) -
+                (parseFloat(current.borderLeftWidth) || 0)) * 0.75;
+              const hanging = p.offset ? Math.max(0, left - first) : 0;
+              checkpoint();
+              const style = (b.style ||= {});
+              style.indentLeftPt = first + hanging;
+              style.firstLinePt = -hanging;
+              b.hangingIndentDisabled = !hanging;
+              b.hangingIndentManual = Boolean(hanging);
+              delete b.spaceIndent;
+              delete b.spaceIndentWidthPt;
+              editSaved = false;
+              renderParagraphIndent(el, b);
+              selection();
+              document.dispatchEvent(new Event("editor-content-changed"));
+              status(hanging ? "내어쓰기를 적용했습니다." : "내어쓰기를 해제했습니다.");
+              return;
+            }
           }
           if (p && blockById(p.id)?.level !== null) {
             stop(e);
@@ -6789,7 +7099,7 @@
       },
       true,
     );
-    let pasteMode = "merge";
+    let pasteMode = "source";
     window.addEventListener(
       "keydown",
       (e) => {
@@ -6809,8 +7119,7 @@
         const clip = e.clipboardData;
         if (!clip) return;
         const raw = clip.getData("application/x-ahk-document"),
-          html = clip.getData("text/html"),
-          text = clip.getData("text/plain");
+          {html,text} = window.OfficeClipboard?.read(clip) || {html:clip.getData("text/html"),text:clip.getData("text/plain")};
         if (
           !raw &&
           [...clip.items].some(
@@ -6832,11 +7141,13 @@
           let list = raw
             ? JSON.parse(raw)
             : pasteMode === "text"
-              ? null
-              : D.parse(html, text, mode);
+              ? text.split(/\r\n?|\n/).some(D.listMarker)
+                ? D.parse("", text, mode, true, true)
+                : null
+              : D.parse(html, text, mode, true);
           if (!list) {
             commitText(text.replace(/\r\n?/g, "\n"), false);
-            pasteMode = "merge";
+            pasteMode = paste.value;
             return;
           }
           if (pasteMode === "merge" && !raw) {
@@ -7155,6 +7466,7 @@
       ["text", "텍스트만"],
     ])
       paste.append(new Option(t, v));
+    paste.value = pasteMode;
     paste.onchange = () => (pasteMode = paste.value);
     group.append(paste);
     for (const [label, fn] of [

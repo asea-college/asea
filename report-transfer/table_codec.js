@@ -160,12 +160,12 @@
     }
     return normalize(rows);
   }
-  function cellParagraphHTML(c, r, col, text, st) {
+  function cellParagraphHTML(c, r, col, text, st, wrap) {
     const key = r + ":" + col,
       records = c.cellParagraphs?.[key] || [],
       D = root.DocumentCodec;
     if (!D) return esc(text).replace(/\n/g, "<br>");
-    if (!text.includes("\u2029") && !records.length)
+    if (!text.includes("\u2029") && !records.length && !st.indentLeftPt && !st.firstLinePt)
       return D.inlineHTML({
         text,
         style: st,
@@ -200,18 +200,20 @@
           (style.spaceBefore || 0) +
           "pt;margin-bottom:" +
           (style.paragraphGap || 0) +
-          "pt;";
-        const value =
-          '<span data-cell-paragraph="1" style="' +
-          css +
-          '">' +
-          (D.inlineHTML({
-            text: line,
-            marks: crop(c.cellMarks?.[key]),
-            links: crop(c.cellLinks?.[key]),
-          }) || "") +
-          "</span>" +
-          (index < lines.length - 1
+          "pt;margin-left:" + (style.indentLeftPt || 0) +
+          "pt;margin-right:" + (style.indentRightPt || 0) +
+          "pt;text-indent:" + (style.firstLinePt || 0) + "pt;";
+        const tag = wrap ? "p" : "span";
+        const content = D.inlineHTML({
+          text: line,
+          style,
+          marks: crop(c.cellMarks?.[key]),
+          links: crop(c.cellLinks?.[key]),
+        });
+        const value = "<" + tag + ' data-cell-paragraph="1" style="' +
+          css + 'white-space:pre-wrap;">' +
+          (wrap ? wrap(content || "<br>") : content) + "</" + tag + ">" +
+          (!wrap && index < lines.length - 1
             ? '<br data-paragraph-break="1" style="display:none">'
             : "");
         at = end + 1;
@@ -472,6 +474,17 @@
                       ";",
                   )
                   .join("");
+                const paragraphs = c.hancomParagraphs && root.DocumentCodec &&
+                  (cell.text.includes("\u2029") || c.cellParagraphs?.[r + ":" + i]?.length ||
+                    st.indentLeftPt || st.firstLinePt);
+                const font = (content) =>
+                  '<font face="' + esc(st.fontFamily || c.fontFamily || "휴먼명조") +
+                  '" style="font-size:' + cell.pt + "pt;letter-spacing:" +
+                  cell.spacing.toFixed(2) + 'px;">' +
+                  (strong ? "<b>" + content + "</b>" : content) + "</font>";
+                const cellContent = root.DocumentCodec
+                  ? cellParagraphHTML(c, r, i, cell.text, { align, ...st }, paragraphs ? font : null)
+                  : esc(cell.text).replace(/\n/g, "<br>");
                 return (
                   "<td" +
                   (cell.nowrap ? ' nowrap="nowrap"' : "") +
@@ -534,27 +547,12 @@
                     : head
                       ? c.headerFg
                       : "000000") +
-                  ';"><p align="' +
-                  align +
-                  '" style="margin:0;padding:0;text-align:' +
-                  align +
-                  ";white-space:pre-wrap;line-height:" +
-                  (st.lineHeightPt
-                    ? st.lineHeightPt + "pt"
-                    : st.lineHeight || c.lineHeight || 1.5) +
-                  ';"><font face="' +
-                  esc(st.fontFamily || c.fontFamily || "휴먼명조") +
-                  '" style="font-size:' +
-                  cell.pt +
-                  "pt;letter-spacing:" +
-                  cell.spacing.toFixed(2) +
-                  'px;">' +
-                  (strong ? "<b>" : "") +
-                  (root.DocumentCodec
-                    ? cellParagraphHTML(c, r, i, cell.text, { align, ...st })
-                    : esc(cell.text).replace(/\n/g, "<br>")) +
-                  (strong ? "</b>" : "") +
-                  "</font>" +
+                  ';">' +
+                  (paragraphs ? cellContent :
+                    '<p align="' + align + '" style="margin:0;padding:0;text-align:' + align +
+                    ";white-space:pre-wrap;line-height:" +
+                    (st.lineHeightPt ? st.lineHeightPt + "pt" : st.lineHeight || c.lineHeight || 1.5) +
+                    ';">' + font(cellContent)) +
                   (c.cellImages?.[r + ":" + i] || [])
                     .map(
                       (img) =>
@@ -565,7 +563,7 @@
                         "</span>",
                     )
                     .join("") +
-                  "</p></td>"
+                  (paragraphs ? "" : "</p>") + "</td>"
                 );
               })
               .join("") +
@@ -601,7 +599,7 @@
         (v) => colors.indexOf(v.replace("#", "").toUpperCase()) + 1,
         [...defaultFonts, ...(c.extraFonts || [])],
       );
-    if (!text.includes("\u2029") && !records.length)
+    if (!text.includes("\u2029") && !records.length && !st.indentLeftPt && !st.firstLinePt)
       return render({
         text,
         style: st,
@@ -626,23 +624,26 @@
               end: Math.min(end, m.end) - start,
             }));
         at = end + 1;
+        const paragraph = {
+          text: line, style,
+          marks: crop(c.cellMarks?.[key]), links: crop(c.cellLinks?.[key]),
+        };
         return (
-          (i ? "\par\pard\intbl " : "") +
-          ({ left: "\ql", center: "\qc", right: "\qr", justify: "\qj" }[
+          (i ? "\\par\\pard\\intbl " : "") +
+          ({ left: "\\ql", center: "\\qc", right: "\\qr", justify: "\\qj" }[
             style.align
-          ] || "\ql") +
-          "\sb" +
-          Math.round((style.spaceBefore || 0) * 20) +
-          "\sa" +
-          Math.round((style.paragraphGap || 0) * 20) +
-          "\sl" +
-          Math.round((style.lineHeight || c.lineHeight || 1.5) * 240) +
-          "\slmult1 " +
-          render({
-            text: line,
-            marks: crop(c.cellMarks?.[key]),
-            links: crop(c.cellLinks?.[key]),
-          })
+          ] || "\\ql") +
+          "\\li" + Math.round((style.indentLeftPt || 0) * 20) +
+          "\\ri" + Math.round((style.indentRightPt || 0) * 20) +
+          "\\fi" + Math.round((style.firstLinePt || 0) * 20) +
+          (D.clipboardDash(paragraph) ? "\\tx" + Math.round((style.indentLeftPt || 0) * 20) : "") +
+          "\\sb" + Math.round((style.spaceBefore || 0) * 20) +
+          "\\sa" + Math.round((style.paragraphGap || 0) * 20) +
+          "\\sl" + (style.lineHeightPt
+            ? -Math.round(style.lineHeightPt * 20)
+            : Math.round((style.lineHeight || c.lineHeight || 1.5) * 240)) +
+          (style.lineHeightPt ? "\\slmult0 " : "\\slmult1 ") +
+          render(paragraph)
         );
       })
       .join("");

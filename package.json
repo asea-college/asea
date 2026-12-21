@@ -1,0 +1,10 @@
+{
+  "name": "asea-report-transfer-tests",
+  "private": true,
+  "scripts": {
+    "test:report-transfer": "playwright test -c report-transfer/tests/playwright.config.cjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
