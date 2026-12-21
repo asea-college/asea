@@ -113,7 +113,10 @@ def publish(branch, source):
     npm_cli=Path(runner).parent/'node_modules/npm/bin/npm-cli.js'
     command=[shutil.which('node'),str(npm_cli)] if npm_cli.is_file() else [runner]
     subprocess.run([*command, 'run', 'test:report-transfer'], check=True, cwd=REPO)
-    sync(source, check=True)  # Do not publish if the user edited sources during tests.
+    try:
+        sync(source, check=True)  # Recheck edits made while the tests were running.
+    except SystemExit as error:
+        raise RuntimeError('Sources changed during validation; retrying the next snapshot') from error
     release=json.loads((DEST/'release.json').read_text(encoding='utf-8'))['release']
     git('add', '--', 'report-transfer')
     git('commit', '-m', 'Sync tested F2+T editor ' + release)
