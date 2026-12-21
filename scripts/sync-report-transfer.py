@@ -83,7 +83,7 @@ def sync(source, check=False):
     files = {p.relative_to(DEST).as_posix(): digest(p.read_bytes()) for p in sorted(DEST.rglob('*'))
              if p.is_file() and p.name not in ('release.json', 'sw.js') and 'tests' not in p.relative_to(DEST).parts}
     release = digest(json.dumps(files, sort_keys=True).encode())[:16]
-    (DEST / 'release.json').write_text(json.dumps({'release': release, 'editorBuild':build, 'files':files}, indent=2), encoding='utf-8')
+    (DEST / 'release.json').write_text(json.dumps({'release': release, 'editorBuild':build, 'files':files}, indent=2), encoding='utf-8', newline='\n')
     template=(DEST / 'browser/service-worker.js').read_text(encoding='utf-8')
     (DEST / 'sw.js').write_text(template.replace('__REPORT_TRANSFER_RELEASE__', release),encoding='utf-8',newline='\n')
     if changed:
