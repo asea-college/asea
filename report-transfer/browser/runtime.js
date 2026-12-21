@@ -245,7 +245,7 @@
     };
     registration.addEventListener('updatefound',()=>registration.installing?.addEventListener('statechange',()=>{if(registration.waiting)offer();}));
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',offer);else offer();
-    registration.update();
+    registration.update().catch(()=>{});
   }).catch(()=>{});
   document.addEventListener('DOMContentLoaded',()=>{
     document.title += ' · 웹';

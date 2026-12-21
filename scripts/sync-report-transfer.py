@@ -51,6 +51,9 @@ def sync(source, check=False):
     html = (source / 'shared/table_editor.html').read_text(encoding='utf-8-sig')
     html = html.replace('<title>', '<script src="browser/runtime.js"></script><title>', 1)
     html = html.replace('</title>', '</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="app-icon.svg">', 1)
+    html = html.replace('width=device-width,initial-scale=1', 'width=device-width,initial-scale=1,viewport-fit=cover')
+    html = html.replace('</title>', '</title><meta name="theme-color" content="#285d9b"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="app-icon-192.png">', 1)
+    html = html.replace('</html>', '<link rel="stylesheet" href="browser/mobile.css"><script defer src="browser/mobile.js"></script><script defer src="browser/install.js"></script></html>')
     index = DEST / 'index.html'
     if not index.exists() or index.read_text(encoding='utf-8') != html:
         changed.append('index.html')

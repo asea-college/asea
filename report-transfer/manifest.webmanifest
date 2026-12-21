@@ -10,10 +10,28 @@
   "lang": "ko",
   "icons": [
     {
+      "src": "app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "app-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
     }
+  ],
+  "description": "AI 답변과 문서를 편집하고 한컴독스·HWP·HWPX·DOCX로 변환하는 아세아 문서·표 편집기",
+  "orientation": "any",
+  "categories": [
+    "productivity",
+    "utilities"
   ]
 }

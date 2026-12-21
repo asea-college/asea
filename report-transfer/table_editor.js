@@ -1438,7 +1438,7 @@
           resize = {
             kind: "table-width", id: b.id, x: e.clientX,
             width: m.c.width, widths: m.widths,
-            zoom: layoutZoom(table),
+            zoom: table.getBoundingClientRect().width / table.offsetWidth || layoutZoom(table),
           };
         };
         td.append(handle);
@@ -3468,7 +3468,16 @@
     const close = document.createElement("button");
     close.textContent = "닫기";
     close.onclick = () => pop.remove();
-    pop.append(none, close);
+    const savePair = document.createElement("button");
+    savePair.type = "button";
+    savePair.textContent = "색상 조합 저장";
+    savePair.setAttribute("aria-label", "색상 조합 저장");
+    savePair.onmousedown = (e) => e.preventDefault();
+    savePair.onclick = () => {
+      saveColorPair();
+      pop.remove();
+    };
+    pop.append(none, savePair, close);
     document.body.append(pop);
     const button = document.querySelector(
         '[aria-label="' + (key === "background" ? "배경색" : "글자색") + '"]',
