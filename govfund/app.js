@@ -123,9 +123,13 @@ $("#edit-form").onsubmit = (e) => {
     }
   });
 };
+function navigation(){
 $("#nav").innerHTML = Object.entries(tabs)
+
   .map(([k, v]) => `<button data-tab="${k}">${v}</button>`)
   .join("");
+}
+navigation();
 $("#nav").onclick = (e) => {
   if (e.target.dataset.tab) {
     tab = e.target.dataset.tab;
@@ -146,21 +150,17 @@ $("#login-form").onsubmit = (e) => {
     await init();
   });
 };
+$("#show-login").onclick = () => { $("#login").hidden = !$("#login").hidden; };
 $("#logout").onclick = () =>
   guard(async () => {
     await api(sb.auth.signOut());
-    role = null;
-    store = {};
-    $("#content").innerHTML = "";
-    $("#login").hidden = false;
-    $("#logout").hidden = true;
-    $("#connection").textContent = "로그인이 필요합니다";
+    await publicMode();
   });
 async function init() {
   const {
     data: { session },
   } = await sb.auth.getSession();
-  if (!session) return;
+  if (!session) return publicMode();
   user = session.user;
   const rows = await api(sb.from("gf_users").select("*").eq("id", user.id));
   role = rows[0]?.active ? rows[0].role : null;
@@ -170,11 +170,17 @@ async function init() {
     ? `${user.email} · ${role}`
     : "접근 권한 없음";
   if (!role) {
-    $("#content").innerHTML = empty(
-      "정부사업 접근 권한이 없습니다. 운영 관리자에게 계정 권한 등록을 요청하세요.",
-    );
-    return;
+    return publicMode();
   }
+  $("#show-login").hidden = true;
+  navigation();
+  await load();
+}
+async function publicMode(){
+  role="public"; user=null; tab="reports"; store={};
+  $("#login").hidden=true; $("#logout").hidden=true; $("#show-login").hidden=false;
+  $("#connection").textContent="공개 조회 · 로그인 없이 열람";
+  navigation();
   await load();
 }
 async function load() {

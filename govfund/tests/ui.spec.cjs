@@ -11,6 +11,7 @@ test.beforeEach(async ({ page }) => {
     r.fulfill({ contentType: "application/javascript", body: mock }),
   );
   await page.goto("/govfund/");
+  await page.getByRole("button", {name:"관리자 로그인",exact:true}).click();
   await page.getByLabel("이메일").fill("admin@example.test");
   await page.getByLabel("비밀번호").fill("example-password");
   await page.getByRole("button", { name: "로그인", exact: true }).click();
@@ -77,4 +78,19 @@ test("mobile navigation fits and empty notices remain explicit", async ({
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBeTruthy();
+});
+
+test("public landing and logout never require credentials",async({page})=>{
+  await page.getByRole('button',{name:'로그아웃',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'날짜별 실행 스냅샷'})).toBeVisible();
+  await expect(page.locator('#login')).toBeHidden();
+  await expect(page.getByRole('button',{name:'기관 프로필',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'기관 프로필',exact:true}).click();
+  await expect(page.getByRole('cell',{name:'아세아항공직업전문학교',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'기관 프로필 수정',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'자격·증빙',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'출처·URL·키워드',exact:true}).click();
+  await expect(page.getByRole('button',{name:'출처 추가',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'공고·신청 관리',exact:true}).click();
+  await expect(page.getByText('등록된 자료가 없습니다',{exact:true})).toBeVisible();
 });
