@@ -4,6 +4,7 @@
   let pending=null;
   const button=document.createElement('button');button.type='button';button.className='pwa-install-button';button.textContent='앱 설치';
   button.setAttribute('aria-label','Report Transfer 앱 설치');
+  if(window.ReportTransferMobileIcon){const label=document.createElement('span');label.textContent='앱 설치';button.replaceChildren(window.ReportTransferMobileIcon('install'),label);button.title='앱 설치';}
   const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
   function paint(){button.hidden=standalone();}
   window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();pending=event;paint();});

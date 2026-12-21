@@ -840,6 +840,28 @@
       importDocument(html, text);
     });
   $("source").addEventListener("input", () => { lastSource = null; });
+  // Mobile live preview replaces only the source-owned blocks and leaves the
+  // textarea (including its caret and IME composition) untouched.
+  document.addEventListener("editor-source-preview", (event) => {
+    const request = event.detail;
+    if (!request || window.EditorInput?.composing) return;
+    try {
+      const text = String(request.text ?? "");
+      const parsed = text.trim() ? D.parse(request.html || "", text, mode, true) : [];
+      const ids = new Set(request.ids || lastSource?.ids || blocks.map(b => b.id));
+      let index = blocks.findIndex(b => ids.has(b.id));
+      if (index < 0) index = blocks.length;
+      for (const b of parsed) if (b.kind !== "table") b.style = { ...baseStyle, ...b.style };
+      save();
+      blocks = blocks.filter(b => !ids.has(b.id));
+      blocks.splice(index, 0, ...parsed);
+      lastSource = { text, html: request.html || "", ids: parsed.map(b => b.id) };
+      insertionPoint = null;
+      render();
+      request.ids = lastSource.ids;
+      request.ok = true;
+    } catch (error) { request.error = error.message; status(error.message, true); }
+  });
   $("convert").onclick = () => {
     const text = $("source").value;
     const cached = lastSource?.text === text ? lastSource : null;

@@ -17,27 +17,27 @@ test('color pair save is inside both color menus and preserves the selected text
   expect(state.colorPairs).toHaveLength(1);expect(state.blocks[0].text).toBe('선택 색상 저장');
 });
 
-for(const width of [360,390,640])test('responsive source and preview at '+width+'px',async({page})=>{
-  await page.setViewportSize({width,height:844});
-  await page.goto('/report-transfer/');
+for(const width of [360,390,640])test('compact live source and result at '+width+'px',async({page})=>{
+  await page.setViewportSize({width,height:844});await page.goto('/report-transfer/');
   await expect(page.locator('.mobile-editor-nav')).toBeVisible();
-  await expect(page.locator('#source')).toBeVisible();
+  await page.locator('#source').fill('모바일 본문\n\n**강조 안내**');
+  await expect(page.locator('#mobile-result-view')).toContainText('강조 안내');
+  await expect(page.locator('#source')).toBeVisible();await expect(page.locator('#mobile-result-view')).toBeVisible();
+  const source=await page.locator('.shell-source').boundingBox(),result=await page.locator('#mobile-result-view').boundingBox();
+  expect(source.height).toBeLessThanOrEqual(120);expect(result.height).toBeGreaterThan(source.height*2);
+  expect(result.y).toBeGreaterThan(source.y);expect(result.y+result.height).toBeLessThanOrEqual(844);
+  expect(await page.locator('.mobile-editor-nav button').evaluateAll(ns=>ns.every(n=>!n.textContent.trim()&&n.getBoundingClientRect().height>=44))).toBe(true);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  await page.locator('#source').fill('모바일 본문\n\n**강조 안내**');await page.locator('#convert').click();
-  await expect(page.locator('body')).toHaveAttribute('data-mobile-panel','editor');
-  await expect(page.locator('#editor')).toBeVisible();
-  const initial=await page.evaluate(()=>EditorWorkspace.mode().zoom);
-  await page.getByRole('button',{name:'문서 확대',exact:true}).click();
-  expect(await page.evaluate(()=>EditorWorkspace.mode().zoom)).toBeGreaterThan(initial);
-  await page.screenshot({path:'test-results/report-transfer-preview-'+width+'.png',fullPage:true});
-  await page.locator('.mobile-editor-nav').getByRole('button',{name:'속성',exact:true}).click();
-  await expect(page.locator('.shell-properties')).toBeVisible();
-  await page.getByRole('tab',{name:'가져오기·변환',exact:true}).click();
-  await expect(page.locator('.document-conversionbar')).toBeVisible();
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  const targets=await page.locator('.mobile-editor-nav button').evaluateAll(ns=>ns.map(n=>n.getBoundingClientRect().height));
-  expect(targets.every(h=>h>=44)).toBe(true);
-  await page.screenshot({path:'test-results/report-transfer-mobile-'+width+'.png',fullPage:true});
+  await page.locator('#source').fill('두 번째 원본');await expect(page.locator('#mobile-result-view')).toContainText('두 번째 원본');
+  await expect(page.locator('#mobile-result-view')).not.toContainText('강조 안내');
+  await page.screenshot({path:'test-results/report-transfer-live-'+width+'.png',fullPage:true});
+  await page.getByRole('button',{name:'결과 표시 또는 숨기기',exact:true}).click();await expect(page.locator('#mobile-result-view')).toBeHidden();
+  await page.getByRole('button',{name:'결과 표시 또는 숨기기',exact:true}).click();await expect(page.locator('#mobile-result-view')).toBeVisible();
+  await page.getByRole('button',{name:'결과 화면 크게 보기',exact:true}).click();await expect(page.locator('#source')).toBeHidden();
+  expect((await page.locator('#mobile-result-view').boundingBox()).height).toBeGreaterThan(result.height);
+  await page.getByRole('button',{name:'결과 화면 크게 보기',exact:true}).click();await expect(page.locator('#source')).toBeVisible();
+  await page.getByRole('button',{name:'편집 메뉴',exact:true}).click();await page.getByRole('button',{name:'본문 속성',exact:true}).click();
+  await expect(page.locator('.shell-properties')).toBeVisible();await page.getByRole('button',{name:'본문 속성 닫기',exact:true}).click();
 });
 
 test('tablet layout keeps the full editor inside the viewport',async({page})=>{
@@ -92,7 +92,7 @@ test('touch dragging the table edge changes its width in mobile preview',async({
   const page=await context.newPage();try{
     await page.goto('http://127.0.0.1:48731/report-transfer/');await expect(page.locator('.mobile-editor-nav')).toBeVisible();
     await page.evaluate(()=>document.dispatchEvent(new CustomEvent('editor-insert-blocks',{detail:{blocks:[{id:'touch-table',kind:'table',rows:[['항목','내용'],['값','자료']],tableOptions:{width:620}}]}})));
-    await page.locator('.mobile-editor-nav').getByRole('button',{name:'편집',exact:true}).tap();
+    await page.getByRole('button',{name:'결과 직접 편집',exact:true}).tap();
     const table=page.locator('#editor table').first();const before=await table.evaluate(t=>parseFloat(t.style.width));
     const scale=await table.evaluate(t=>t.getBoundingClientRect().width/t.offsetWidth);
     const box=await page.locator('#editor .table-width-grip').first().boundingBox();
@@ -110,13 +110,12 @@ test('cached mobile app reopens offline with the saved draft',async({page,contex
   await expect(page.locator('#editorOutputScope')).toBeAttached();
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
-  await page.locator('#source').fill('오프라인 보존 문서');await page.locator('#convert').click();
+  await page.locator('#source').fill('오프라인 보존 문서');await expect(page.locator('#mobile-result-view')).toContainText('오프라인 보존 문서');
   await page.evaluate(async()=>{let state;document.dispatchEvent(new CustomEvent('editor-document-request',{detail:s=>state=s}));await fetch('draft',{method:'POST',body:JSON.stringify(state)});});
   await context.setOffline(true);await page.reload();
   await expect(page.locator('.mobile-editor-nav')).toBeVisible();
   await expect(page.locator('#source')).toHaveValue('오프라인 보존 문서');
-  await page.locator('.mobile-editor-nav').getByRole('button',{name:'편집',exact:true}).click();
-  await expect(page.locator('#editor')).toContainText('오프라인 보존 문서');
+  await expect(page.locator('#mobile-result-view')).toContainText('오프라인 보존 문서');
 });
 
 test('touch landscape layout remains in mobile panel mode',async({browser})=>{
@@ -125,4 +124,26 @@ test('touch landscape layout remains in mobile panel mode',async({browser})=>{
     await expect(page.locator('.mobile-editor-nav')).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }finally{await context.close();}
+});
+
+test('mobile live preview waits for IME and preserves the source caret',async({page})=>{
+  await page.setViewportSize({width:390,height:844});await page.goto('/report-transfer/');
+  await page.locator('#source').fill('이전 본문');await expect(page.locator('#mobile-result-view')).toContainText('이전 본문');
+  await page.locator('#source').evaluate(n=>{n.focus();n.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));n.value='한글 조합 중';n.setSelectionRange(3,3);n.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));});
+  await page.waitForTimeout(450);await expect(page.locator('#mobile-result-view')).toContainText('이전 본문');
+  await page.locator('#source').evaluate(n=>n.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true})));
+  await expect(page.locator('#mobile-result-view')).toContainText('한글 조합 중');
+  expect(await page.locator('#source').evaluate(n=>({focused:document.activeElement===n,start:n.selectionStart,end:n.selectionEnd}))).toEqual({focused:true,start:3,end:3});
+});
+
+test('mobile copy flushes the current source and writes rich and plain clipboard data',async({page,context})=>{
+  await context.grantPermissions(['clipboard-read','clipboard-write']);await page.setViewportSize({width:390,height:844});await page.goto('/report-transfer/');
+  await page.locator('#source').fill('클립보드 안내\n\n**복사할 본문**');
+  await page.getByRole('button',{name:'결과 클립보드 복사',exact:true}).click();
+  await expect(page.locator('.mobile-preview-status')).toContainText('복사 완료');
+  const value=await page.evaluate(async()=>{const [item]=await navigator.clipboard.read();return {types:item.types,text:await(await item.getType('text/plain')).text()};});
+  expect(value.types).toContain('text/html');expect(value.text).toContain('복사할 본문');expect(value.text).not.toContain('**');
+  await page.locator('#mobile-result-view').focus();
+  await page.locator('#mobile-result-view p').first().evaluate(n=>{const r=document.createRange();r.selectNodeContents(n);const s=getSelection();s.removeAllRanges();s.addRange(r);});
+  await page.keyboard.press('Control+C');expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('클립보드 안내');
 });
