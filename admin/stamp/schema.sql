@@ -7,7 +7,7 @@ create table public.stamp_records (
  created_at timestamptz not null default now(),
  accessed_at timestamptz not null,
  user_name text not null check(length(trim(user_name)) between 1 and 50),
- department text not null check(department in ('기획처','교육처','행정관리처','입학처','항공정비계열','스마트안전진단계열','항공관광계열','항공보안계열','국방경찰계열','군사교육단','기종교육원','무인항공교육원','비행교육원','평생교육원','온라인평생교육원','시설관리부')),
+ department text not null check(department in ('기획처','교육처','행정관리처','입학처','항공정비계열','스마트안전진단계열','항공관광계열','항공보안계열','국방경찰계열','군사교육단','기종교육원','무인항공교육원','비행교육원','평생교육원','온라인평생교육원','직업능력개발팀','시설관리부')),
  stamp text not null check(stamp in ('학교 직인','법인 인감')),
  usage text not null check(usage in ('내부','대외')),
  destination text not null check(length(trim(destination)) between 1 and 100),

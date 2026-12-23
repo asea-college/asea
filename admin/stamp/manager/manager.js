@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id),API='https://zbpeyklwpotjyveipzxd.supabase.co/functions/v1/stamp-register';
-const departments=['기획처','교육처','행정관리처','입학처','항공정비계열','스마트안전진단계열','항공관광계열','항공보안계열','국방경찰계열','군사교육단','기종교육원','무인항공교육원','비행교육원','평생교육원','온라인평생교육원','시설관리부'];
+const departments=['기획처','교육처','행정관리처','입학처','항공정비계열','스마트안전진단계열','항공관광계열','항공보안계열','국방경찰계열','군사교육단','기종교육원','무인항공교육원','비행교육원','평생교육원','온라인평생교육원','직업능력개발팀','시설관리부'];
 for(const d of departments){const o=document.createElement('option');o.value=d;o.textContent=d;$('department').append(o);}
 let token=sessionStorage.getItem('asea-stamp-session')||'',all=[],filtered=[],page=0,selected=null,loading=false;const pageSize=30;
 const date=x=>new Date(x).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});

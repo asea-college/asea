@@ -7,7 +7,7 @@ async function db(path:string,method='GET',body?:unknown,prefer='return=represen
  if(!r.ok){console.error('stamp database error',r.status);throw Error('저장소 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.');}const text=await r.text();return text?JSON.parse(text):null;
 }
 const hash=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).map(x=>x.toString(16).padStart(2,'0')).join('');
-const departments=['기획처','교육처','행정관리처','입학처','항공정비계열','스마트안전진단계열','항공관광계열','항공보안계열','국방경찰계열','군사교육단','기종교육원','무인항공교육원','비행교육원','평생교육원','온라인평생교육원','시설관리부'];
+const departments=['기획처','교육처','행정관리처','입학처','항공정비계열','스마트안전진단계열','항공관광계열','항공보안계열','국방경찰계열','군사교육단','기종교육원','무인항공교육원','비행교육원','평생교육원','온라인평생교육원','직업능력개발팀','시설관리부'];
 Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return json({error:'POST 요청만 가능합니다.'},405);
