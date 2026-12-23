@@ -2,3 +2,5 @@
 
 .filters>*{min-width:0}.tableCard{min-width:0;max-width:100%}@media(max-width:850px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}header{flex-wrap:wrap;gap:15px}.tableHeading{gap:15px;flex-wrap:wrap}}
 @media(max-width:480px){.filters>div:has(input[type=date]){grid-column:span 2}}
+
+.brand{display:flex;align-items:center;gap:14px}.brand>img{width:52px;height:52px;object-fit:contain;flex-shrink:0}.brand>div>span{display:block;margin:6px 0 0;font-size:16.5px;letter-spacing:0}.brand>div{line-height:1.1}@media(max-width:480px){.brand>img{width:46px;height:46px}.brand{gap:10px}}
