@@ -13,12 +13,12 @@ const widths=table=>table.locator('col').evaluateAll(cols=>cols.map(c=>parseFloa
 async function dragStart(page,grip){const r=await grip.boundingBox();const x=r.x+r.width/2,y=r.y+r.height/2;await page.mouse.move(x,y);await page.mouse.down();return{x,y};}
 test('outer edge snaps to another table and guides never enter export',async({page})=>{
   await setup(page);const a=page.locator('#editor .table-block table').nth(0),b=page.locator('#editor .table-block table').nth(1);
-  const aa=await a.boundingBox(),bb=await b.boundingBox();const start=await dragStart(page,b.locator('.table-width-grip').first());
+  const start=await dragStart(page,b.locator('.table-width-grip').first());const aa=await a.boundingBox(),bb=await b.boundingBox();
   await page.mouse.move(start.x+(aa.x+aa.width-bb.x-bb.width)-3,start.y);
-  console.log(await page.locator('#editor .table-block table').evaluateAll(ts=>ts.map(t=>({w:t.getBoundingClientRect().width,x:t.getBoundingClientRect().x}))),await page.locator('.table-alignment-guide').evaluateAll(gs=>gs.map(g=>g.outerHTML)));await expect(page.locator('.table-alignment-guide.is-snapped')).toBeVisible();
+  await expect(page.locator('.table-alignment-guide.is-snapped')).toBeVisible();
   expect(await page.locator('#editor .table-alignment-guide').count()).toBe(0);
   await page.mouse.up();await expect(page.locator('.table-alignment-guide')).toHaveCount(0);
-  const after=await b.boundingBox();expect(Math.abs(after.x+after.width-aa.x-aa.width)).toBeLessThan(1.6);
+  const after=await b.boundingBox(),reference=await a.boundingBox();expect(Math.abs(after.x+after.width-reference.x-reference.width)).toBeLessThan(1.6);
   await page.locator('#undo').click();expect(Math.abs(await b.evaluate(t=>parseFloat(t.style.width))-560)).toBeLessThan(1);
 });
 test('Ctrl outer drag adjusts only the final column',async({page})=>{
@@ -28,7 +28,7 @@ test('Ctrl outer drag adjusts only the final column',async({page})=>{
 });
 test('internal boundaries snap correctly at reduced zoom',async({page})=>{
   await setup(page,.75);const b=page.locator('#editor .table-block table').nth(1);const start=await dragStart(page,b.locator('.column-grip:not(.table-width-grip)').first());
-  await page.mouse.move(start.x+28,start.y);console.log(await page.locator('#editor .table-block table').evaluateAll(ts=>ts.map(t=>({w:t.getBoundingClientRect().width,x:t.getBoundingClientRect().x}))),await page.locator('.table-alignment-guide').evaluateAll(gs=>gs.map(g=>g.outerHTML)));await expect(page.locator('.table-alignment-guide.is-snapped')).toBeVisible();await page.mouse.up();
+  await page.mouse.move(start.x+28,start.y);await expect(page.locator('.table-alignment-guide.is-snapped')).toBeVisible();await page.mouse.up();
   const after=await widths(b);expect(Math.abs(after[0]-200)).toBeLessThan(2);expect(Math.abs(after[0]+after[1]+after[2]-560)).toBeLessThan(2);
 });
 test('free movement shows a guide and losing focus clears it',async({page})=>{
