@@ -715,3 +715,7 @@ footer,
   font-size: 11px;
   overflow-wrap: anywhere;
 }
+
+/* Viewport-only resize feedback; never part of document content or export. */
+.table-alignment-guide{position:fixed;z-index:10001;width:0;border-left:1px dashed var(--accent,#277bc0);pointer-events:none;box-shadow:0 0 0 1px #ffffff80}
+.table-alignment-guide.is-snapped{border-left:2px solid var(--success,#268169);box-shadow:0 0 5px #26816966}

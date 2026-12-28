@@ -1,5 +1,5 @@
 {
-  "release": "3a8eb4a43cd4cad9",
+  "release": "2c5d7c87888e87da",
   "editorBuild": "v292.1",
   "files": {
     "app-icon-192.png": "2a11256b298d14981098773cc0dba0f3aaa938cfd50817930181a3d761f7ac36",
@@ -23,7 +23,7 @@
     "document_example.md": "1313d31584b5ad1b243c87e08469a7980124dae820119dd12b38ec0a26f23cbb",
     "document_rich.js": "85cfcc8577c8619f48c009f40d7439d4d73dc4e5659c4914c66d2653bf4c81e9",
     "editor_chrome.css": "84e13908de0dd024537ed7f6ff933bf9e12b4e6a963e31188ad3d9212d3402a5",
-    "editor_document.css": "4eb0a6ca88789bea39b392828a656e60105e378fa861b899a000baa492ce2554",
+    "editor_document.css": "8dc9468664a59353f7033306577a933f29a0000e5e2ba5b0da71e7b636101e97",
     "editor_document_io.js": "80a72a8ccb2fbe65a13ff6f59356086a855c57c3418910c7835046166e2e8277",
     "editor_library.js": "0a669c28ddffac0cc2d58e32303cf8e2bdfec5c6e21bfb7fd475a47e4a21e3e8",
     "editor_pages.js": "69c3ee45f921c95913c72240f088b1e5b8cb16607156bfe26269d265b5a197a1",
@@ -40,7 +40,7 @@
     "Pretendard-Regular.ttf": "6d0af5258997aec7354a6e340fc2325ba321c410ca48b3af858c8c3d6e92a324",
     "README.md": "a518fdcdbac5567ac45d0d02e189e09b355c1abe21a7c2c6672711f4b203908d",
     "table_codec.js": "bc0d8bb42be53614e2c9d23c7f4c8f0d92f80a8d4a91136b4823c661185fcb8a",
-    "table_editor.js": "974c0fd561b8d25aa0497b47b60fd913a95953a151e6d893f144f8f25c179f5f",
+    "table_editor.js": "5623f36f9aa5ca614ab012b09f3ab4b58f37646633c4f0ec6ae8ca1e90deab7f",
     "theme.css": "810896d350fdee0d660459eeaa496e738cf8cdfe9e73164fe1866f4b7f6829b9",
     "theme.js": "2f032660e08634c2d2f2094d7ec764f7499c4e5779cacff095c20e4c240cd80e",
     "web.css": "1fc17d29f28c89505e936cd7d1ab80cfec0b7e03c981c69bd2bf97eebd718253",

@@ -1417,6 +1417,51 @@
   function tableOptions(b) {
     return b.tableOptions || (b.tableOptions = {});
   }
+  let tableGuide = null;
+  function clearTableGuide() {
+    tableGuide?.remove(); tableGuide = null;
+  }
+  function tableBoundaries(table) {
+    const rect = table.getBoundingClientRect(), cols = [...table.querySelectorAll("col")];
+    const weights = cols.map(c => parseFloat(c.style.width) || Number(c.width) || 1);
+    const sum = weights.reduce((a,b) => a+b,0); let x = rect.left;
+    const result = [x];
+    for (const width of weights) { x += rect.width * width / sum; result.push(x); }
+    if (!weights.length) for (const cell of table.rows[0]?.cells || []) result.push(cell.getBoundingClientRect().right);
+    return result;
+  }
+  function startTableResize(state, table, edge) {
+    const rect = table.getBoundingClientRect();
+    Object.assign(state, { table, edgeX: edge, zoom: rect.width / table.offsetWidth || layoutZoom(table), targets: [], snapped: null });
+    for (const other of editor.querySelectorAll(".table-block table")) {
+      if (other === table) continue;
+      const r = other.getBoundingClientRect();
+      for (const x of tableBoundaries(other)) state.targets.push({x, top:r.top, bottom:r.bottom});
+    }
+    resize = state;
+  }
+  function tableResizeDelta(event, min, max) {
+    let delta = Math.max(min, Math.min(max, (event.clientX-resize.x)/resize.zoom));
+    const desired = resize.edgeX + delta * resize.zoom;
+    let target = null, distance = resize.snapped ? 9 : 6;
+    for (const candidate of resize.targets) {
+      const d = Math.abs(candidate.x-desired), proposed = (candidate.x-resize.edgeX)/resize.zoom;
+      if (d <= distance && proposed >= min && proposed <= max) { target=candidate; distance=d; }
+    }
+    if (target) delta = (target.x-resize.edgeX)/resize.zoom;
+    resize.snapped = target;
+    if (!tableGuide) {
+      tableGuide = document.createElement("div"); tableGuide.className="table-alignment-guide";
+      tableGuide.setAttribute("aria-hidden","true"); document.body.append(tableGuide);
+    }
+    const rect=resize.table.getBoundingClientRect();
+    const top=Math.max(0,Math.min(rect.top,target?.top ?? rect.top)-20);
+    const bottom=Math.min(innerHeight,Math.max(rect.bottom,target?.bottom ?? rect.bottom)+20);
+    tableGuide.classList.toggle("is-snapped",!!target);
+    tableGuide.style.left=(resize.edgeX+delta*resize.zoom)+"px";
+    tableGuide.style.top=top+"px"; tableGuide.style.height=Math.max(0,bottom-top)+"px";
+    return delta;
+  }
   function enhanceTables() {
     for (const el of editor.querySelectorAll(".table-block")) {
       const b = blockById(el.dataset.id),
@@ -1432,24 +1477,20 @@
           e.stopPropagation();
           save();
           const m = T.layout(b.rows, { ...opts(), ...b.tableOptions });
-          resize = {
-            kind: "column",
-            id: b.id,
-            c,
-            x: e.clientX,
-            widths: m.widths,
-          };
+          const column = cellCol(td) + (td.colSpan || 1) - 1;
+          if (column >= m.widths.length-1) return;
+          startTableResize({kind:"column", id:b.id, c:column, x:e.clientX, widths:[...m.widths]}, table, td.getBoundingClientRect().right);
         };
         td.append(handle);
       });
-      // Every visible right edge resizes the entire table, preserving column ratios.
+      // Outer edge scales the whole table; Ctrl changes only the final column.
       for (const row of table.rows) {
         const td = row.cells[row.cells.length - 1];
         if (!td) continue;
         const handle = document.createElement("span");
         handle.className = "column-grip table-width-grip";
         handle.contentEditable = "false";
-        handle.title = "좌우로 드래그하여 표 전체 너비 조절";
+        handle.title = "드래그: 표 전체 폭 · Ctrl+드래그: 마지막 열만 · 다른 표 경계에 자동 맞춤";
         handle.setAttribute("aria-label", "표 전체 너비 조절");
         handle.onmousedown = (e) => {
           if (e.button !== 0) return;
@@ -1457,11 +1498,8 @@
           e.stopPropagation();
           save();
           const m = T.layout(b.rows, { ...opts(), ...b.tableOptions });
-          resize = {
-            kind: "table-width", id: b.id, x: e.clientX,
-            width: m.c.width, widths: m.widths,
-            zoom: table.getBoundingClientRect().width / table.offsetWidth || layoutZoom(table),
-          };
+          startTableResize({kind:"table-width", id:b.id, x:e.clientX,
+            width:m.c.width, widths:[...m.widths]}, table, table.getBoundingClientRect().right);
         };
         td.append(handle);
       }
@@ -1642,11 +1680,14 @@
     if (resize.kind === "table-width") {
       const b = blockById(resize.id);
       if (!b) return;
-      const width = Math.round(Math.max(240, Math.min(1200,
-        resize.width + (e.clientX - resize.x) / resize.zoom)));
+      const last = resize.widths.length-1;
+      const minWidth = e.ctrlKey ? Math.max(240, resize.width-resize.widths[last]+16) : Math.max(240,resize.widths.length*16);
+      const delta = tableResizeDelta(e,minWidth-resize.width,1200-resize.width);
+      const width = resize.width + delta;
       const o = tableOptions(b);
       o.width = width;
-      o.widths = resize.widths.map(w => w * width / resize.width);
+      o.widths = e.ctrlKey ? resize.widths.map((w,i)=>i===last?w+delta:w)
+        : resize.widths.map(w => w * width / resize.width);
       const el = [...editor.children].find(x => x.dataset.id === b.id);
       const table = el?.querySelector("table");
       if (table) {
@@ -1663,10 +1704,7 @@
       const b = blockById(resize.id),
         widths = [...resize.widths],
         i = resize.c,
-        delta = Math.max(
-          16 - widths[i],
-          Math.min(widths[i + 1] - 16, e.clientX - resize.x),
-        );
+        delta = tableResizeDelta(e,16-widths[i],widths[i+1]-16);
       widths[i] += delta;
       widths[i + 1] -= delta;
       tableOptions(b).widths = widths;
@@ -1708,10 +1746,11 @@
   document.addEventListener("mouseup", () => {
     cellDragging = false;
     if (resize) {
-      resize = null;
+      clearTableGuide(); resize = null;
       render();
     }
   });
+  window.addEventListener("blur",()=>{ if(resize){clearTableGuide();resize=null;render();} });
   function requireRect() {
     if (cellRect) return cellRect;
     status("Ctrl+드래그로 셀을 선택해 주세요.", true);
