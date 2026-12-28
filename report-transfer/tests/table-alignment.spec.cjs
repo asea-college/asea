@@ -7,7 +7,7 @@ async function setup(page,zoom=1){
       {id:'align-gap',kind:'paragraph',text:'다른 표에 맞추기'},
       {id:'align-b',kind:'table',rows:[['D','E','F'],['4','5','6']],tableOptions:{width:560,widths:[160,180,220]}}
     ]}}));document.querySelector('#editor').style.zoom=String(z);
-  },zoom);
+  },zoom); await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
 }
 const widths=table=>table.locator('col').evaluateAll(cols=>cols.map(c=>parseFloat(c.style.width)));
 async function dragStart(page,grip){const r=await grip.boundingBox();const x=r.x+r.width/2,y=r.y+r.height/2;await page.mouse.move(x,y);await page.mouse.down();return{x,y};}
