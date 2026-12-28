@@ -13,7 +13,11 @@
     kind = "document",
     revision = 0,
     saving = Promise.resolve(),
-    items = [];
+    items = [],
+    selecting = false,
+    deleting = false,
+    refreshSerial = 0;
+  const selectedIds = new Set();
   window.EditorDocumentIdentity=()=>({id:currentId,title:document.getElementById("documentTitle")?.value||""});
   const title = make("input");
   title.id = "documentTitle";
@@ -53,11 +57,19 @@
     filter.append(new Option(t, v));
   const list = make("div");
   list.className = "document-list";
+  const selectionBar = make("div"),
+    selectButton = make("button", "삭제할 문서 선택"),
+    deleteButton = make("button", "삭제");
+  selectionBar.className = "library-selection-bar";
+  deleteButton.className = "library-delete danger";
+  deleteButton.hidden = true;
+  deleteButton.disabled = true;
+  selectionBar.append(selectButton, deleteButton);
   const path = make("p");
   path.className = "library-path";
   const presets = make("div");
   presets.className = "template-presets";
-  panel.append(heading, search, filter, list, presets, path);
+  panel.append(heading, search, filter, selectionBar, list, presets, path);
   source.append(panel);
   const original = [...source.children].filter((e) => e !== panel);
   setInterval(() => {
@@ -66,7 +78,15 @@
   function showLibrary(show = true) {
     panel.hidden = !show;
     for (const e of original) e.hidden = show;
-    if (show) refresh();
+    if (show) {
+      draw();
+      refresh();
+    }
+    else {
+      selecting = false;
+      selectedIds.clear();
+      updateSelection();
+    }
   }
   libraryButton.onclick = () => showLibrary(panel.hidden);
   const back = make("button", "원본 입력");
@@ -250,11 +270,59 @@
     changed();
     $("editor").querySelector(".insert-slot")?.focus();
   };
+  function updateSelection() {
+    selectButton.textContent = selecting ? "선택 취소" : "삭제할 문서 선택";
+    selectButton.disabled = deleting;
+    deleteButton.hidden = !selecting;
+    deleteButton.disabled = deleting || selectedIds.size === 0;
+    deleteButton.textContent = deleting ? "삭제 중" : `삭제 (${selectedIds.size})`;
+  }
+  selectButton.onclick = () => {
+    selecting = !selecting;
+    selectedIds.clear();
+    draw();
+  };
+  deleteButton.onclick = async () => {
+    if (deleting || !selectedIds.size) return;
+    const selected = items.filter((item) => selectedIds.has(item.id));
+    const ids = selected.map((item) => item.id);
+    if (!ids.length) return;
+    const names = selected.slice(0, 3).map((item) => `“${item.title}”`).join(", ");
+    const extra = ids.length > 3 ? ` 외 ${ids.length - 3}건` : "";
+    const message = `선택한 ${ids.length}건(${names}${extra})을 모든 PC의 문서함에서 삭제하시겠습니까? 이전 저장 버전도 함께 삭제됩니다.`;
+    deleting = true;
+    updateSelection();
+    try {
+      if (!(window.ui289Confirm ? await window.ui289Confirm(message) : window.confirm(message))) return;
+      refreshSerial++;
+      const result = await request("library-delete", { ids });
+      const removed = new Set(result.deleted || []);
+      items = items.filter((item) => !removed.has(item.id));
+      if (removed.has(currentId)) {
+        currentId = null;
+        kind = "document";
+        changed();
+      }
+      selectedIds.clear();
+      selecting = false;
+      badge.textContent = `문서함 ${removed.size}건 삭제됨`;
+    } catch (e) {
+      badge.textContent = e.message;
+    } finally {
+      deleting = false;
+      draw();
+      refresh();
+    }
+  };
   function draw() {
+    const scroll = list.scrollTop;
+    const visible = items.filter((i) => !filter.value || i.kind === filter.value);
+    const visibleIds = new Set(visible.map((item) => item.id));
+    for (const id of selectedIds) if (!visibleIds.has(id)) selectedIds.delete(id);
     list.replaceChildren();
-    for (const item of items.filter(
-      (i) => !filter.value || i.kind === filter.value,
-    )) {
+    for (const item of visible) {
+      const entry = make("div");
+      entry.className = "library-entry";
       const row = make("button");
       row.className = "library-item";
       const name = make("strong", item.title),
@@ -265,6 +333,30 @@
             new Date(item.updated).toLocaleString("ko-KR"),
         );
       row.append(name, meta);
+      if (selecting) {
+        entry.classList.add("library-entry-selecting");
+        const check = make("input");
+        check.type = "checkbox";
+        check.className = "library-select-check";
+        check.setAttribute("aria-label", item.title + " 선택");
+        check.checked = selectedIds.has(item.id);
+        row.setAttribute("aria-pressed", String(check.checked));
+        check.disabled = deleting;
+        row.disabled = deleting;
+        const setSelected = (value) => {
+          if (deleting) return;
+          if (value) selectedIds.add(item.id);
+          else selectedIds.delete(item.id);
+          check.checked = value;
+          row.setAttribute("aria-pressed", String(value));
+          updateSelection();
+        };
+        check.onchange = () => setSelected(check.checked);
+        row.onclick = () => setSelected(!check.checked);
+        entry.append(check, row);
+        list.append(entry);
+        continue;
+      }
       row.onclick = async () => {
         try {
           await persist();
@@ -293,7 +385,7 @@
           badge.textContent = e.message;
         }
       };
-      list.append(row);
+      entry.append(row);
       if (item.versions) {
         const history = make("button", "이전 버전 (" + item.versions + ")");
         history.className = "library-history";
@@ -335,17 +427,23 @@
           document.body.append(dialog);
           dialog.showModal?.();
         };
-        list.append(history);
+        entry.append(history);
       }
+      list.append(entry);
     }
     if (!list.children.length)
       list.append(make("p", "저장된 문서가 없습니다."));
+    list.scrollTop = scroll;
+    updateSelection();
   }
   async function refresh() {
+    if (deleting) return;
+    const serial = ++refreshSerial;
     try {
       const data = await request(
         "library?q=" + encodeURIComponent(search.value),
       );
+      if (serial !== refreshSerial || deleting) return;
       items = data.items || [];
       path.textContent = data.path ? "저장 위치: " + data.path : "";
       draw();
@@ -356,9 +454,16 @@
   let queryTimer;
   search.oninput = () => {
     clearTimeout(queryTimer);
+    selectedIds.clear();
+    updateSelection();
+    list.scrollTop = 0;
     queryTimer = setTimeout(refresh, 200);
   };
-  filter.onchange = draw;
+  filter.onchange = () => {
+    selectedIds.clear();
+    list.scrollTop = 0;
+    draw();
+  };
   for (const [name, mode, text] of [
     [
       "업무 보고",

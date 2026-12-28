@@ -40,7 +40,7 @@
     if (!r.ok) throw Error(v.error || "메모 요청 실패");
     return v;
   };
-  document.title = "mymemo · 공통 메모 문서 · 입력안정판 v292";
+  document.title = "mymemo · 공통 메모 문서 · 입력안정판 v292.1";
   document.querySelector(".shell-header h1").textContent =
     "공통 메모 · 문서 편집";
   $("draftStatus").textContent="메모 문서 편집: Ctrl+S로 저장";
@@ -234,7 +234,7 @@
         new CustomEvent("editor-document-load", { detail: s }),
       );
       $("documentTitle").value = book.name;
-      document.title = "mymemo · " + book.name + " · 입력안정판 v292";
+      document.title = "mymemo · " + book.name + " · 입력안정판 v292.1";
       active.textContent = "F2+C / F2+X 저장 대상: " + book.name;
       path.textContent = v.path;
       check.checked = v.settings.choose_each;

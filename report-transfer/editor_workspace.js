@@ -53,10 +53,10 @@
     if (!r.ok) throw Error(v.error || "불러오기 실패");
     return v;
   };
-  const sessionBuildOK=window.UI289_THEME?.editorBuild==='v292';
-  body.dataset.editorBuild=sessionBuildOK?'v292':'stale';
+  const sessionBuildOK=window.UI289_THEME?.editorBuild==='v292.1';
+  body.dataset.editorBuild=sessionBuildOK?'v292.1':'stale';
   if(!sessionBuildOK){
-    const mark=()=>{if(document.title.includes('입력안정판 v292'))document.title=document.title.replace('입력안정판 v292','이전 연결 · 새 창 필요');};
+    const mark=()=>{if(document.title.includes('입력안정판 v292.1'))document.title=document.title.replace('입력안정판 v292.1','이전 연결 · 새 창 필요');};
     new MutationObserver(mark).observe(document.querySelector('title'),{subtree:true,childList:true,characterData:true});mark();
   }
   body.classList.add("editor-app");

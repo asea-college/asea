@@ -957,3 +957,87 @@ body.editor-app dialog.ux-settings-dialog :is(.dialog-actions,.presentation-dial
 body.editor-app dialog.ux-settings-dialog textarea {max-width:100%;min-width:0;}
 body.editor-app dialog.ux-settings-dialog button {min-height:30px;padding:5px 12px;margin:0;border-radius:var(--ui-buttonRadius);}
 @media(max-width:620px){body.editor-app dialog.ux-settings-dialog[open],body.editor-app dialog.ux-settings-dialog > :is(form,.dialog-grid,.page-setup-grid){grid-template-columns:minmax(0,1fr);}body.editor-app .compact-tool-pane{max-height:210px;}}
+
+/* Keep the document library inside the existing narrow source panel. */
+body.editor-app .shell-source:has(.document-library:not([hidden])) {
+  min-width: 0;
+  overflow-x: hidden;
+}
+body.editor-app .shell-source .document-library {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  gap: var(--chrome-gap);
+  overflow-x: hidden;
+}
+body.editor-app .document-library .document-list {
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+body.editor-app .document-library :is(button, .ui289-select) {
+  box-sizing: border-box;
+  min-width: 0 !important;
+  max-width: 100%;
+  margin: 0 !important;
+}
+body.editor-app .document-library .library-selection-bar {
+  display: flex;
+  gap: var(--chrome-gap);
+  min-width: 0;
+}
+body.editor-app .document-library .library-selection-bar button {
+  flex: 1 1 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+body.editor-app .document-library .library-delete:not(:disabled) {
+  color: var(--ui-danger) !important;
+}
+body.editor-app .document-library .library-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--chrome-gap);
+  margin-bottom: var(--chrome-gap);
+}
+body.editor-app .document-library .library-entry-selecting {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+}
+body.editor-app .document-library .library-select-check {
+  width: auto;
+  height: auto;
+  margin: var(--chrome-gap) 0 0;
+}
+body.editor-app .document-library .library-item {
+  width: 100%;
+  min-width: 0;
+  align-items: stretch;
+  gap: calc(var(--chrome-gap) / 2);
+  padding: var(--chrome-gap) !important;
+  white-space: normal;
+}
+body.editor-app .document-library :is(.library-item strong, .library-item small, .library-path) {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+body.editor-app .document-library .library-item small {
+  color: var(--ui-hint);
+}
+body.editor-app .document-library .library-history {
+  justify-self: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body.editor-app .document-library .library-path {
+  margin: 0;
+  color: var(--ui-hint);
+}
