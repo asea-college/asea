@@ -1,5 +1,5 @@
 {
-  "release": "2c5d7c87888e87da",
+  "release": "aa4b1b5eed7f5ecc",
   "editorBuild": "v292.1",
   "files": {
     "app-icon-192.png": "2a11256b298d14981098773cc0dba0f3aaa938cfd50817930181a3d761f7ac36",
@@ -21,7 +21,7 @@
     "controls.js": "f13b04fbd87b2c09ce34ab7c7bd558d0c72e2955dd694521e47474c0691444ed",
     "document_codec.js": "bf5d25eac600f3f097bc74b5432d323f1b56679e11fa4d39687e83f168e75bd0",
     "document_example.md": "1313d31584b5ad1b243c87e08469a7980124dae820119dd12b38ec0a26f23cbb",
-    "document_rich.js": "85cfcc8577c8619f48c009f40d7439d4d73dc4e5659c4914c66d2653bf4c81e9",
+    "document_rich.js": "ab59d3a6652436fe8f83ef74d3c7eaeebcae5845387f1ef1d9e8be005da3cd2d",
     "editor_chrome.css": "84e13908de0dd024537ed7f6ff933bf9e12b4e6a963e31188ad3d9212d3402a5",
     "editor_document.css": "8dc9468664a59353f7033306577a933f29a0000e5e2ba5b0da71e7b636101e97",
     "editor_document_io.js": "80a72a8ccb2fbe65a13ff6f59356086a855c57c3418910c7835046166e2e8277",

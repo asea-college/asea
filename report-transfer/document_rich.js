@@ -41,30 +41,28 @@ OTHER DEALINGS IN THE SOFTWARE.
             : n
         : base;
     };
+  // Normalize browser clipboard colors (named colors, HSL and modern CSS too)
+  // to the hex format shared by the editor and its HTML/RTF exporters.
+  const colorCache = new Map();
+  let colorContext;
   function hex(v) {
-    if (!v || v === "transparent" || v === "none") return "transparent";
-    if (/^#[a-f\d]{3}$/i.test(v))
-      return (
-        "#" +
-        v
-          .slice(1)
-          .split("")
-          .map((c) => c + c)
-          .join("")
-      );
-    if (/^#[a-f\d]{6}$/i.test(v)) return v;
-    const m = v.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-    return m
-      ? "#" +
-          m
-            .slice(1)
-            .map((v) => (+v).toString(16).padStart(2, "0"))
-            .join("")
-      : v === "black"
-        ? "#000000"
-        : v === "white"
-          ? "#ffffff"
-          : undefined;
+    v = String(v || "").trim();
+    if (!v || /^(transparent|none)$/i.test(v)) return "transparent";
+    if (colorCache.has(v)) return colorCache.get(v);
+    // Context-dependent tokens cannot be recovered without the source page.
+    if (/^(inherit|initial|unset|revert|revert-layer|currentcolor)$/i.test(v) ||
+        /var\(/i.test(v) || !CSS.supports("color", v)) return undefined;
+    colorContext ||= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    if (!colorContext) return undefined;
+    colorContext.clearRect(0, 0, 1, 1);
+    colorContext.fillStyle = v;
+    colorContext.fillRect(0, 0, 1, 1);
+    const pixel = colorContext.getImageData(0, 0, 1, 1).data;
+    const result = pixel[3] === 0 ? "transparent" : "#" +
+      [...pixel.slice(0, 3)].map(n => n.toString(16).padStart(2, "0")).join("");
+    if (colorCache.size >= 2048) colorCache.clear();
+    colorCache.set(v, result);
+    return result;
   }
   const plainLanguage = (name) => !name || /^(?:text|txt|plain|plaintext|plain-text|none)$/i.test(name);
   function listRank(marker) {
@@ -282,7 +280,7 @@ OTHER DEALINGS IN THE SOFTWARE.
       if (el.getAttribute("face")) s.fontFamily = el.getAttribute("face");
       if (c["font-size"]) s.fontSize = num(c["font-size"]);
       if (c.color || el.getAttribute("color"))
-        s.color = hex(c.color || el.getAttribute("color"));
+        s.color = hex(c.color || el.getAttribute("color")) ?? inherited.color;
       if (c["background-color"] || c.background)
         s.background = hex(c["background-color"] || c.background);
       if (c["font-weight"])
@@ -738,7 +736,7 @@ OTHER DEALINGS IN THE SOFTWARE.
       if (blocks.length > 2000) throw Error("한 번에 2,000문단 이내로 넣어 주세요.");
       return blocks;
     }
-    const rich = html && /<(?:p|div|span|table|h[1-6]|img|ul|ol|b|strong|i|em|a|pre|blockquote)\b/i.test(html);
+    const rich = html && /<(?:p|div|span|font|table|h[1-6]|img|ul|ol|b|strong|i|em|a|pre|blockquote)\b/i.test(html);
     if (!rich && detectLists && !inlineMarkdown.test(text) &&
         !/^[ \t]*(?:\x60{3,}|~{3,}|#{1,6}[ \t]|>|\|)|^[^\n]*\|[^\n]*\n[ \t]*:?-{2,}[ \t]*\|/m.test(text)) {
       const report = text.replace(/\r\n?/g, "\n");
